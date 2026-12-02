@@ -1,0 +1,2 @@
+00:00:01.000 --> 00:00:04.400 Hoje vamos montar uma luminária.
+00:00:05.000 --> 00:00:07.200 Comece encaixando a base no suporte.

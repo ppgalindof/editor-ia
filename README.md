@@ -2,6 +2,28 @@
 
 O agente lê a transcrição e o briefing, seleciona e ordena as falas e executa a montagem no FilmCraft. Cada execução entrega um projeto editável `edicao.fcproj` e um vídeo H.264/AAC `edicao.mp4`. O plano JSON registra quais trechos foram usados e em que ordem.
 
+## Executável para Windows
+
+Abra `dist/EditorIA.exe`, selecione um vídeo e a transcrição, indique uma pasta de saída nova e clique em **Editar vídeo**. Se usar o FilmCraft portátil, selecione `filmcraft-cli.exe` no aplicativo. A saída inclui o MP4, o projeto editável, o plano e a transcrição normalizada.
+
+| Entrada | Como funciona |
+| --- | --- |
+| JSON com tempos | Use `segments` do Whisper, uma lista de segmentos ou um manifesto de uma fonte. Cada segmento deve ter `start`, `end` e `text`. |
+| TXT com tempos | Escreva uma faixa por trecho, como em [examples/transcricao.txt](examples/transcricao.txt). São aceitos segundos decimais e tempos no estilo SRT. |
+| TXT sem tempos | Ative **Usar IA da OpenAI**. O aplicativo obtém os tempos pelo áudio do vídeo e usa o TXT como referência editorial. Esse modo aceita MP4, M4V ou WebM de até 25 MB. |
+
+Com uma transcrição com tempos, o modo local remove o espaço entre os trechos e repetições consecutivas de texto. Para decisões editoriais por IA, defina `OPENAI_API_KEY` no ambiente antes de abrir o aplicativo, marque **Usar IA da OpenAI** e, se quiser, escreva um briefing. O modelo padrão é `gpt-4.1-mini` e pode ser trocado em `EDITOR_IA_MODEL`. O modo envia a transcrição e o briefing à OpenAI. Com TXT sem tempos, também envia o vídeo à API de transcrição. O uso da API pode gerar custos. [API de respostas](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+Ao abrir, o aplicativo compara a versão instalada do FilmCraft com a publicação estável no GitHub. O aviso mostra a versão instalada e a disponível quando houver atualização. Use **Baixar FilmCraft** para abrir a página oficial e **Verificar atualização** para consultar novamente. A edição local com tempos funciona sem acesso à internet.
+
+Para compilar novamente no Windows, execute na raiz do repositório:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1
+```
+
+O build usa o compilador do .NET Framework do Windows e incorpora os scripts no executável.
+
 ## Requisitos
 
 - Windows PowerShell 5.1 ou PowerShell 7.

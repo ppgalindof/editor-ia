@@ -1,4 +1,6 @@
 /.local/
+/dist/*
+!/dist/EditorIA.exe
 /entrada/
 /saida/
 *.mp4
