@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "cuts": [
+    {"video": "camera", "segment": "intro"},
+    {"video": "bancada", "segment": "etapa"}
+  ]
+}

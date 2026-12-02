@@ -1,0 +1,19 @@
+{
+  "videos": [
+    {
+      "id": "camera",
+      "path": "../entrada/camera.mp4",
+      "segments": [
+        {"id": "intro", "start": 1.0, "end": 4.4, "text": "Hoje vamos montar uma luminária."},
+        {"id": "repeticao", "start": 5.0, "end": 7.2, "text": "Hoje vamos... vamos montar."}
+      ]
+    },
+    {
+      "id": "bancada",
+      "path": "../entrada/bancada.mov",
+      "segments": [
+        {"id": "etapa", "start": 0.5, "end": 5.8, "text": "Comece encaixando a base no suporte."}
+      ]
+    }
+  ]
+}

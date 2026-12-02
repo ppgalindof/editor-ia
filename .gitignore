@@ -1,0 +1,11 @@
+/.local/
+/entrada/
+/saida/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.m4v
+*.avi
+*.fcproj
+*.env
