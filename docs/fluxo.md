@@ -47,6 +47,8 @@ A transcrição única fica em `transcript.jsonl` com tempos por palavra. Gere `
 
 `./scr/editor.ps1 tema acervo` indexa as mídias locais em `.local/acervo.json`, reutilizando registros se tamanho e data não mudaram. Compara a pasta atual com as demais usando SHA-256 para igualdade e dHash de 64 bits para semelhança. Confira visualmente os alertas de até seis bits de diferença. Alterações de enquadramento e tipografia podem escapar da comparação. Nenhum arquivo é apagado. Para buscar pelo nome use `acervo prayer --limite 20`. Registre autoria, licença, URL e uso de IA nas notas de edição.
 
+Depois de selecionar os cortes, agrupe as necessidades visuais por tema. Pesquise primeiro em acervos licenciados, aproveite frames da gravação e use a biblioteca de motion graphics. Baixe apenas os materiais que serão usados e confira a licença. Gere imagens por IA somente se uma cena relevante permanecer sem referência visual adequada. Essa ordem reduz chamadas de geração e mantém a variedade das imagens.
+
 Crie `midia/tema/plano.txt` em UTF-8 com tempos em segundos da fonte. O exemplo combina os três estilos.
 
 ```text

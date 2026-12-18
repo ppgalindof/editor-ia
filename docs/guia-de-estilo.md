@@ -15,7 +15,7 @@ Conteúdo em inglês, com voz original do pregador e narrativa fiel ao contexto.
 | Títulos e passagens | Georgia ou serifas de caráter editorial |
 | Chamadas compactas | Impact, Bahnschrift ou sans-serif de alta legibilidade |
 
-Use luz quente e sombras azuladas, contraste equilibrado, espaço de leitura e composição sóbria. Varie as imagens de acordo com o conteúdo da pregação. Selecione fotografias, obras e mapas de acervos conforme a necessidade e registre a licença. Gere ilustrações específicas quando a cena pedir uma representação original.
+Use luz quente e sombras azuladas, contraste equilibrado, espaço de leitura e composição sóbria. Varie as imagens de acordo com o conteúdo da pregação. Priorize fotografias, obras, mapas e vídeos de acervos online com licença adequada à publicação. Faça buscas agrupadas por tema e registre autor, fonte e licença. Use imagens da própria gravação e motion graphics quando atenderem à narrativa. A geração de imagens por IA fica como último recurso para cenas relevantes sem material adequado.
 
 ## Motion graphics
 
