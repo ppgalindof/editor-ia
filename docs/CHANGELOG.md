@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.3.0 — 2026-12-18
+
+- Cinco skills com coordenação do fluxo completo e atalhos para tarefas isoladas.
+- YouTube Data API v3 com OAuth local, prévia de metadados, envio privado, capa e confirmação do agendamento na primeira data livre às 18h de Brasília, incluindo fins de semana.
+- Registro por canal e hash do vídeo para retomar falhas sem repetir uploads confirmados.
+- Montagem e XML a 29,97 fps, prioridade a acervos online e capas com imagens reais do pregador ou de fontes licenciadas.
+
 ## 0.2.0 — 2026-12-18
 
 - Instruções e skills compactas, com referências consultadas sob demanda.

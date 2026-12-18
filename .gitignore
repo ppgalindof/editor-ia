@@ -46,5 +46,9 @@ venv/
 .env.*
 *.pem
 *.key
+client_secret*.json
+credentials.json
+token.json
+/midia/*/*.working.json
 Thumbs.db
 .DS_Store

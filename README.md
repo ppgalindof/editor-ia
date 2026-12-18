@@ -4,10 +4,13 @@ Fluxo assistido por IA para transformar pregações cristãs em cortes audiovisu
 
 ## Como usar
 
-Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. As instruções em [AGENTS.md](AGENTS.md) encaminham as tarefas para as duas skills versionadas.
+Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. [AGENTS.md](AGENTS.md) encaminha o pedido para as skills necessárias.
 
-- [`editar-pregacoes`](skills/editar-pregacoes/SKILL.md) — fluxo completo, da fonte à entrega.
+- [`tomoteros`](skills/tomoteros/SKILL.md) — coordenação da edição completa até o agendamento.
+- [`editar-pregacoes`](skills/editar-pregacoes/SKILL.md) — seleção, montagem e controle de qualidade.
+- [`recursos-visuais`](skills/recursos-visuais/SKILL.md) — imagens licenciadas, versículos e motion graphics.
 - [`thumbnails-tomoteros`](skills/thumbnails-tomoteros/SKILL.md) — capas com retrato do pregador, cenas bíblicas e composições históricas.
+- [`publicar-youtube`](skills/publicar-youtube/SKILL.md) — metadados, consulta da agenda, upload privado, capa e programação.
 
 As skills também podem ser instaladas no diretório pessoal de skills do Codex. No Windows, copie cada pasta de `skills/` para `$env:USERPROFILE/.codex/skills/` (ou para `$env:CODEX_HOME/skills/`, se a variável estiver configurada). Ao atualizar uma instalação, confira a versão existente antes de substituir arquivos locais.
 
@@ -18,7 +21,10 @@ As skills também podem ser instaladas no diretório pessoal de skills do Codex.
 3. Selecionar um corte coerente de 5 a 10 minutos, quando a mensagem sustentar essa duração.
 4. Criar a montagem, ilustrar as falas com imagens novas, desenvolver versículos animados e tratar cor e áudio.
 5. Gerar thumbnail em inglês, projeto/timeline editável e demais materiais de produção.
-6. Renderizar e validar o MP4 em `exports/`. Entregar no chat título, descrição, hashtags e tags.
+6. Renderizar e validar o MP4 e conferir a capa em `exports/`.
+7. Após a [configuração do canal](docs/youtube.md), o fluxo completo agenda a nova edição para o primeiro dia livre a partir de amanhã, às **18h de Brasília**, inclusive fins de semana. Entregar no chat título, descrição, hashtags, tags e o resultado da programação.
+
+Para revisar antes de enviar, peça uma entrega local. Edições passadas, revisões e renders manuais ficam locais. A automação é acionada por edição concluída e o próprio YouTube cuida da publicação no horário programado.
 
 Os textos públicos são preparados em inglês. A descrição inclui pregador, igreja, título original da pregação, data em que foi pregada e link da fonte.
 
@@ -45,7 +51,7 @@ A automação salva o progresso, preserva os MP4 existentes e reutiliza os capí
 | `AGENTS.md` | Instruções para agentes de edição |
 | `skills/` | Skills reutilizáveis |
 | `docs/` | Manual de produção, guia de estilo e histórico |
-| `scr/` | Editor, importação, catálogo, gráficos e renderizador de capas |
+| `scr/` | Editor, importação, catálogo, gráficos, capas e integração YouTube |
 | `scr/receitas/` | Scripts históricos por pregação |
 | `tests/` | Testes de unidade e integração |
 | `thumbnails/` | Modelos, referências e guia de capas |

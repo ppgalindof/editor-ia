@@ -87,7 +87,7 @@ O editor codifica os capítulos com o perfil final e tenta copiar o vídeo ao ju
 
 O modelo mantém a taxa de 30 ou 29,97 fps (30000/1001) da fonte. A timeline usa a indicação NTSC quando a taxa é fracionária e a validação compara a taxa de quadros como razão exata.
 
-Para rever um export use `validar exports/Nome-Ingles.mp4`. A prévia reúne até 16 tempos da montagem em `midia/tema/previa.working.jpg`. Confira voz, cortes, gráficos, sincronismo e os [modelos de capa](../thumbnails/README.md). A entrega é local.
+Para rever um export use `validar exports/Nome-Ingles.mp4`. A prévia reúne até 16 tempos da montagem em `midia/tema/previa.working.jpg`. Confira voz, cortes, gráficos, sincronismo e os [modelos de capa](../thumbnails/README.md). Na produção completa, siga para a [programação no YouTube](youtube.md) após essa revisão. Comandos de renderização isolados terminam na entrega local.
 
 ## Testes
 
