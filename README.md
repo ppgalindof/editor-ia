@@ -34,7 +34,7 @@ Execute na raiz em PowerShell. Use uma pasta por pregação. Para uma fonte loca
 ./scr/editor.ps1 tema retomar --nome Nome-Ingles
 ```
 
-A automação salva o progresso, preserva os MP4 existentes e reutiliza os capítulos compatíveis. O modelo integrado gera 720p30 a partir de material 16:9 SDR com 30 fps constantes. As demais fontes precisam de montagem adequada à sua taxa de quadros.
+A automação salva o progresso, preserva os MP4 existentes e reutiliza os capítulos compatíveis. O modelo integrado gera 720p a partir de material 16:9 SDR com 30 ou 29,97 fps constantes, preservando a taxa da fonte. As demais fontes precisam de montagem adequada à sua taxa de quadros.
 
 [Instalação e manual do fluxo](docs/fluxo.md) · [Guia de estilo](docs/guia-de-estilo.md) · [Modelos de capa](thumbnails/README.md) · [Plano de exemplo](midia/hallowed-be-thy-name/plano.txt)
 

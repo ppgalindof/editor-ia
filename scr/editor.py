@@ -1,5 +1,6 @@
 """Assistente local para cortes Tomoteros. Use ./scr/editor.ps1 --help."""
 import argparse
+from fractions import Fraction
 import json
 import math
 import os
@@ -123,7 +124,7 @@ def validate(file, expected=None):
     }
     if expected:
         flags["plano"] = (int(v.get("nb_frames", -1)) == sum(c["frames"] for c in expected["cuts"])
-                          and v["avg_frame_rate"] == f"{expected['fps']}/1")
+                          and Fraction(v["avg_frame_rate"]) == Fraction(expected["fps"]))
     with file.open("rb") as f:
         while header := f.read(8):
             size, box = int.from_bytes(header[:4]), header[4:]

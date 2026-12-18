@@ -1,5 +1,6 @@
 """Montagem Tomoteros. Os tempos do plano são segundos da fonte."""
 from pathlib import Path
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -12,7 +13,7 @@ from graficos import STYLES, align, card
 from fonte import save_json
 
 
-def parse(folder, duration):
+def parse(folder, duration, fps=30):
     cuts, titles, plates = [], [], []
     words = None
     lines = (folder/'plano.txt').read_text(encoding='utf-8-sig').splitlines()
@@ -25,9 +26,9 @@ def parse(folder, duration):
             if not 0 <= a < b <= duration:
                 raise ValueError("tempo fora da fonte")
             if op == '>':
-                if round(b*30) - round(a*30) < 2:
+                if round(b*fps) - round(a*fps) < 2:
                     raise ValueError("corte curto demais")
-                cuts.append((round(a*30)/30, round(b*30)/30, data))
+                cuts.append((float(round(a*fps)/fps), float(round(b*fps)/fps), data))
                 titles.append([])
                 continue
             if not cuts or a < cuts[-1][0]-.017 or b > cuts[-1][1]+.017:
@@ -97,6 +98,7 @@ def score(path, elapsed):
 
 def timeline(folder, data, name):
     cuts=data['cuts']
+    fps=Fraction(data['fps'])
     duration=sum(row['frames'] for row in cuts)
     doc=ET.Element('xmeml',version='5')
 
@@ -108,8 +110,8 @@ def timeline(folder, data, name):
 
     def rate(parent):
         clocks=add(parent,'rate')
-        add(clocks,'timebase',30)
-        add(clocks,'ntsc','FALSE')
+        add(clocks,'timebase',round(fps))
+        add(clocks,'ntsc','TRUE' if fps.denominator==1001 else 'FALSE')
 
     def audio_format(parent):
         add(parent,'depth',16)
@@ -169,7 +171,7 @@ def timeline(folder, data, name):
         add(source_track,'trackindex',source_channel)
 
     for i,row in enumerate(cuts,1):
-        start=round(row['timeline_in']*30)
+        start=round(row['timeline_in']*fps)
         args=(start,row['frames'],row['title'])
         asset=Path(row['media']).resolve().relative_to(folder.resolve())
         clip(picture_track,f'v-{i}',asset,f'chapter-{i}','video',*args,define_file=True)
@@ -201,13 +203,15 @@ def export_video(media, name, music, tmp, data, encoder, copy_ok):
 def build(folder, name=None, reencode=False):
     source = folder/'source.mp4'
     video, audio, duration = probe(source)
-    if video.get('avg_frame_rate') != '30/1' or video.get('r_frame_rate') != '30/1' or not audio:
-        raise ValueError("Modelo para fonte com áudio a 30 fps constantes. Adapte a receita à taxa original.")
+    fps = Fraction(video.get('avg_frame_rate','0/1'))
+    if fps not in (Fraction(30), Fraction(30000,1001)) or Fraction(video.get('r_frame_rate','0/1')) != fps or not audio:
+        raise ValueError("Modelo para fonte com áudio a 30 ou 29,97 fps constantes. Adapte a receita à taxa original.")
+    rate = f'{fps.numerator}/{fps.denominator}'
     if video['width']*9 != video['height']*16 or video.get('color_transfer') in ('smpte2084','arib-std-b67'):
         raise ValueError("Adapte o modelo a esta proporção ou faixa dinâmica.")
-    cuts, titles, plates = parse(folder, duration)
-    total = sum(round((b-a)*30) for a,b,_ in cuts)
-    print(f"{len(cuts)} cortes, {sum(map(len,titles))} cartões, {len(plates)} imagens, {total} quadros ({total/30:.2f}s)")
+    cuts, titles, plates = parse(folder, duration, fps)
+    total = sum(round((b-a)*fps) for a,b,_ in cuts)
+    print(f"{len(cuts)} cortes, {sum(map(len,titles))} cartões, {len(plates)} imagens, {total} quadros ({float(total/fps):.2f}s)")
     if not name:
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
@@ -233,14 +237,14 @@ def build(folder, name=None, reencode=False):
     state = dict(name=name, status='capítulos', total=len(cuts), completed=0, reencode=reencode)
     save_json(progress, state)
     working_encoder=['-c:v','h264_nvenc','-preset','hq','-rc','constqp','-qp','15','-profile:v','high','-pix_fmt','yuv420p',
-                     '-g',15,'-bf',2,'-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709']
+                     '-g',15,'-bf',2,'-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-r',rate]
     join_lines=[]
     edit=[]
     elapsed=0
     for i,(first,last,title) in enumerate(cuts):
         key=f'{i+1:02d}'
         seconds=last-first
-        count=round(seconds*30)
+        count=round(seconds*fps)
         cards=header
         for start,end,label,rows,size,style in titles[i]:
             cards+=card(start-first,min(last,end)-first,label,[(at-first,text) for at,text in rows],size=size,style=style)
@@ -252,20 +256,20 @@ def build(folder, name=None, reencode=False):
 
         inputs=['-ss',f'{first:.6f}','-i',source]
         crop='crop=trunc(iw*0.975/2)*2:trunc(ih*0.975/2)*2,scale=1280:720:flags=lanczos,' if i%2==0 else 'scale=1280:720:flags=lanczos,'
-        nodes=[f"[0:v]trim=end_frame={count},setpts=N/(30*TB),{crop}format=yuv420p[base]"]
+        nodes=[f"[0:v]trim=end_frame={count},setpts=N/(({rate})*TB),{crop}format=yuv420p[base]"]
         picture='base'
         for j,(_,a,b,image) in enumerate((p for p in plates if p[0]==i),1):
-            offset=round((a-first)*30)
-            length=min(round((b-a)*30),count-offset)
+            offset=round((a-first)*fps)
+            length=min(round((b-a)*fps),count-offset)
             inputs+=['-i',folder/image]
             direction='1-' if (i+j)%2==0 else ''
-            motion_filter=f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='1.018+0.065*({direction}on/{length})':x='(iw-iw/zoom)*0.65':y='(ih-ih/zoom)*0.49':d={length}:s=1280x720:fps=30"
-            nodes.append(f'[{j}:v]{motion_filter},format=yuva420p,fade=in:0:18:alpha=1,fade=out:{length-21}:20:alpha=1,setpts=(N+{offset})/(30*TB)[plate{j}]')
+            motion_filter=f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='1.018+0.065*({direction}on/{length})':x='(iw-iw/zoom)*0.65':y='(ih-ih/zoom)*0.49':d={length}:s=1280x720:fps={rate}"
+            nodes.append(f'[{j}:v]{motion_filter},format=yuva420p,fade=in:0:18:alpha=1,fade=out:{length-21}:20:alpha=1,setpts=(N+{offset})/(({rate})*TB)[plate{j}]')
             nodes.append(f'[{picture}][plate{j}]overlay=eof_action=pass[p{j}]')
             picture=f'p{j}'
         fade=f',fade=out:st={seconds-1.0}:d=0.96' if i==len(cuts)-1 else ''
         nodes.append(f'[{picture}]ass={ass.as_posix()}{fade}[picture]')
-        af=f'[0:a]aresample=48000,highpass=f=72,equalizer=f=260:t=q:w=1:g=-2,acompressor=threshold=0.125:ratio=2:attack=10:release=140:makeup=1.30,afade=t=in:d=0.035,afade=t=out:st={seconds-0.045}:d=0.045,apad,atrim=end_sample={count*1600},asetpts=PTS-STARTPTS[voice]'
+        af=f'[0:a]aresample=48000,highpass=f=72,equalizer=f=260:t=q:w=1:g=-2,acompressor=threshold=0.125:ratio=2:attack=10:release=140:makeup=1.30,afade=t=in:d=0.035,afade=t=out:st={seconds-0.045}:d=0.045,apad,atrim=end_sample={round(count*48000/fps)},asetpts=PTS-STARTPTS[voice]'
         nodes.append(af)
         out=media/f'chapter-{uid}.mov'
         cached = False
@@ -287,7 +291,7 @@ def build(folder, name=None, reencode=False):
             temp.replace(out)
         join_lines.append(f"file '{out.name}'\n")
         edit.append(dict(title=title,source_in=first,source_out=last,timeline_in=elapsed,frames=count,media=str(out)))
-        elapsed+=count/30
+        elapsed+=float(count/fps)
         state['completed'] = i+1
         save_json(progress, state)
 
@@ -300,7 +304,7 @@ def build(folder, name=None, reencode=False):
         tmp = music.with_suffix('.working.wav')
         score(tmp, elapsed)
         tmp.replace(music)
-    data = dict(fps=30, duration=elapsed, cuts=edit, illustrations=plates, score=music.name)
+    data = dict(fps=30 if fps==30 else rate, duration=elapsed, cuts=edit, illustrations=plates, score=music.name)
     save(media/f'{name}.json',json.dumps(data,indent=2))
     save(media/f'{name}.txt',''.join(join_lines))
     save(media/f'{name}.plano.txt',(folder/'plano.txt').read_text(encoding='utf-8-sig'))

@@ -1,0 +1,65 @@
+> 1361.40 1379.50 Babylon has fallen
+@ 1366.5 1379.3 fallen.png
++destaque 1361.50 1366.65 84 BRIAN BUTLER • REVELATION 14 | 1361.6 His government might seem | 1362.52 *all-powerful.
++destaque 1367.0 1379.3 105 REVELATION 14 | 1368.82 It's fallen. | 1370.50 *Babylon is collapsed.
+> 462.50 508.95 The angel's proclamation
+@ 468.5 485.85 angel.png
++verso 476.0 480.25 95 REVELATION 14:8 | 476.18 And there followed another angel, | 478.30 *Babylon is fallen, is fallen.
++verso 480.28 486.05 65 REVELATION 14:8 | 480.36 The great city, because she made | 482.14 all nations drink of the wine | 483.78 *of the wrath of her fornication.
+@ 489.8 508.8 martin.png
++destaque 499.5 508.8 113 | 499.8 *What is Babylon?
+> 691.55 708.60 What Babylon represents
+@ 694.3 708.45 bruegel.png
++verso 694.5 708.3 87 | 695.06 What does Babylon mean? | 698.98 *Confusion. | 702.16 The Tower of Babel
+> 853.40 901.25 The rebellion at Babel
+@ 853.7 868.9 babel.png
++verso 853.6 868.65 82 GENESIS 11 | 853.66 Mankind rebelled. | 858.10 They didn't do what | 859.2 *God told them to do.
++rodape 869.0 881.90 83 | 871.04 NIMROD | 874.50 *Rebellion
+@ 882.1 900.9 bruegel.png
++verso 882.3 895.0 86 | 882.38 Build a tower. | 885.66 Make a name for themselves. | 888.90 *Overthrow God.
+> 1196.70 1224.35 The system of the beast
+@ 1203.5 1224.2 martin.png
++destaque 1196.85 1203.60 80 1 CORINTHIANS 14:33 • ALLUSION | 1196.96 God is not the author | 1197.6 *of confusion.
++verso 1206.2 1215.25 86 BABYLON | 1206.42 Confusion. | 1209.2 Lies. Sin. | 1210.6 *Rebellion.
++verso 1216.0 1224.2 83 | 1216.18 Political | 1218.0 Economic | 1219.5 *Religious
+> 1379.60 1440.75 Encouragement to endure
+@ 1379.7 1397.7 angel.png
++verso 1384.50 1397.60 85 REVELATION 14 | 1387.0 Hang on. | 1389.26 Don't fall for it. | 1391.66 *Stand for the Lord.
++destaque 1414.75 1421.0 100 | 1415.56 It fails. | 1417.28 It doesn't win. | 1418.02 *Our God wins.
++rodape 1422.8 1436.40 75 | 1423.04 God's plea | 1430.18 *Don't do it. Resist.
+> 1582.30 1637.50 Invest in eternity
+@ 1583.6 1595.1 eternity.png
++verso 1584.6 1595.2 80 | 1584.84 This isn't our best life now. | 1588.06 We want our best life | 1589.0 *there and then.
++rodape 1590.8 1594.9 68 | 1590.86 We invest. | 1593.14 *We serve others.
+@ 1606.0 1631.4 eternity.png
++verso 1606.0 1616.9 82 | 1607.80 We're giving it away. | 1608.72 Sending our treasure ahead. | 1610.42 *Investing in the future.
++verso 1627.6 1632.0 69 1 CORINTHIANS 2:9 • AS SPOKEN | 1628.0 Eye hath not seen, ear hath not heard, | 1629.36 what God has in store | 1630.24 *for those who love Him.
+> 1699.05 1741.50 The third angel
+@ 1709.6 1719.3 angel.png
++verso 1709.9 1719.1 65 REVELATION 14:9 | 1710.02 And the third angel followed them, | 1712.96 If any man worship the beast and his image, | 1714.86 and receive his mark in his forehead, | 1716.38 *or in his hand…
++destaque 1729.1 1732.3 95 | 1731.14 *Don't take the mark.
++rodape 1733.8 1740.1 75 | 1734.24 A sign of worship | 1735.54 *and devotion.
+> 1746.00 1805.20 A warning in love
+@ 1761.5 1773.5 angel.png
++destaque 1764.0 1773.5 85 | 1765.54 Do not take it. | 1768.08 *God's love in action.
+@ 1774.0 1804.95 fallen.png
++verso 1774.10 1777.1 72 REVELATION 14:9 | 1774.30 And the third angel followed them, | 1775.60 *saying with a loud voice,
++verso 1777.12 1782.70 65 REVELATION 14:9 | 1777.38 If any man worship the beast and his image, | 1779.10 and receive his mark in his forehead, | 1781.34 *or in his hand,
++verso 1782.75 1789.25 65 REVELATION 14:10 | 1782.90 The same shall drink of the wine | 1784.36 of the wrath of God, | 1785.28 which is poured out without mixture | 1787.32 *into the cup of his indignation.
++verso 1789.25 1794.75 65 REVELATION 14:10 | 1789.42 And he shall be tormented | 1790.34 with fire and brimstone, | 1791.62 in the presence of the holy angels, | 1793.08 *and in the presence of the Lamb.
++verso 1794.75 1805.0 64 REVELATION 14:11 | 1794.90 And the smoke of their torment | 1795.9 ascendeth up for ever and ever: | 1798.12 and they have no rest day nor night, | 1799.9 who worship the beast and his image, | 1801.5 *and whosoever receiveth the mark of his name.
+> 2053.60 2069.65 What is a soul worth?
+@ 2053.8 2069.4 eternity.png
++destaque 2053.7 2069.4 91 MARK 8:36–37 • ALLUSION | 2053.84 What is a man's soul | 2055.0 *worth?
+> 2173.35 2243.0 Examine your faith
++rodape 2179.0 2187.8 72 2 CORINTHIANS 13:5 • ALLUSION | 2180.0 Examine ourselves. | 2184.62 *Am I soundly saved?
++destaque 2191.7 2200.2 84 | 2192.96 Where is your assurance? | 2197.94 *The finished work of Jesus Christ.
+@ 2223.8 2242.7 tomb.png
++verso 2224.1 2232.0 83 | 2224.30 Christ would stand in the gap. | 2226.40 He would take the punishment. | 2230.16 *So He could set you free.
++verso 2233.2 2241.6 87 | 2233.42 He died in your place. | 2236.56 He paid your fine. | 2239.38 *So you could go free.
+> 2614.95 2634.35 Be bold
++destaque 2622.25 2634.20 85 | 2622.44 We need not be quiet. | 2624.86 We need to be bold. | 2631.58 *Today is the day.
+> 2658.25 2684.35 Repent and trust Christ
+@ 2672.2 2684.1 tomb.png
++verso 2660.3 2672.0 85 | 2660.54 Let's not be quiet. | 2663.70 *For the cause of Christ.
++destaque 2675.8 2684.15 90 | 2676.34 Repent and trust in Christ. | 2677.82 Salvation is free. | 2680.00 *Jesus Christ has paid it all.

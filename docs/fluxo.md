@@ -83,6 +83,8 @@ Crie `midia/tema/plano.txt` em UTF-8 com tempos em segundos da fonte. O exemplo 
 
 O editor codifica os capítulos com o perfil final e tenta copiar o vídeo ao juntar e mixar o áudio. Se a cópia falhar, recodifica uma vez e valida novamente. Para forçar esse caminho use `--recodificar`. A timeline XML em `midia/tema/render/` liga os capítulos e a música. Os gráficos ficam incorporados aos capítulos, com ASS e plano disponíveis para edição. Preserve a pasta para manter os vínculos. Use o Resolve para um projeto nativo com faixas independentes quando necessário.
 
+O modelo mantém a taxa de 30 ou 29,97 fps (30000/1001) da fonte. A timeline usa a indicação NTSC quando a taxa é fracionária e a validação compara a taxa de quadros como razão exata.
+
 Para rever um export use `validar exports/Nome-Ingles.mp4`. A prévia reúne até 16 tempos da montagem em `midia/tema/previa.working.jpg`. Confira voz, cortes, gráficos, sincronismo e os [modelos de capa](../thumbnails/README.md). A entrega é local.
 
 ## Testes

@@ -1,5 +1,6 @@
 """Fluxo offline. EDITOR_INTEGRATION=1 também exercita FFmpeg e NVENC."""
 from contextlib import chdir, redirect_stdout
+from fractions import Fraction
 from io import StringIO
 import json
 import os
@@ -18,7 +19,7 @@ from acervo import catalog
 from editor import command, resume
 from fonte import download, extract, official, save_json
 from graficos import align, card
-from montagem_canal import build, export_video, parse
+from montagem_canal import build, export_video, parse, timeline
 
 PAGE = "https://www.sermonaudio.com/sermons/1234"
 LINK = "https://cloud.sermonaudio.com/media/video/high/1234.mp4?download=true"
@@ -101,6 +102,23 @@ class Flow(unittest.TestCase):
             self.assertEqual(export_video(self.folder,'T','a','b',{},['-c:v','h264_nvenc'],True),'encode')
             self.assertIn('copy',run.call_args_list[0].args)
             self.assertIn('h264_nvenc',run.call_args_list[1].args)
+
+    def test_ntsc_plan_and_timeline(self):
+        fps = Fraction(30000, 1001)
+        (self.folder/'plano.txt').write_text('> 0 10 First\n> 10 20 Second', encoding='utf8')
+        cuts, _, _ = parse(self.folder, 21, fps)
+        frames = [round((end-start)*fps) for start,end,_ in cuts]
+        self.assertEqual(frames, [300, 299])
+        data = dict(fps='30000/1001', score='score.wav', cuts=[
+            dict(title='First', frames=frames[0], timeline_in=0, media=str(self.folder/'a.mov')),
+            dict(title='Second', frames=frames[1], timeline_in=float(frames[0]/fps), media=str(self.folder/'b.mov')),
+        ])
+        timeline(self.folder, data, 'ntsc')
+        root = ET.parse(self.folder/'ntsc.xml')
+        self.assertEqual(root.findtext('.//sequence/rate/ntsc'), 'TRUE')
+        self.assertEqual(root.findtext('.//sequence/rate/timebase'), '30')
+        self.assertEqual(root.findtext('.//sequence/duration'), '599')
+        self.assertEqual(root.findall('.//video/track/clipitem')[1].findtext('start'), '300')
 
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1', 'Requer NVENC, NumPy e FFmpeg')
     def test_interrupt_and_resume(self):
