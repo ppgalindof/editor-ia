@@ -1,0 +1,21 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala,Segoe UI Semibold,63,&H00EEF3F5,&H00FFFFFF,&H30101010,&H70101010,0,0,0,0,100,100,0,0,1,3,2,2,90,90,79,1
+Style: Titulo,Georgia,90,&H00EEF3F5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,0,0,1,0,2,4,0,0,0,1
+Style: Ref,Segoe UI Semibold,36,&H006DA4C5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,5,0,1,0,1,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:12.90,0:00:22.20,Ref,,0,0,0,,{\fad(450,400)\pos(150,373)}ÊXODO   33.21–23
+Dialogue: 0,0:00:13.18,0:00:22.20,Titulo,,0,0,0,,{\fad(600,450)\move(150,479,150,457,0,950)\fs83}A fenda da rocha
+Dialogue: 0,0:00:50.00,0:00:58.80,Ref,,0,0,0,,{\fad(450,400)\pos(1210,381)}JOÃO   1.18
+Dialogue: 0,0:00:50.28,0:00:58.80,Titulo,,0,0,0,,{\fad(600,450)\move(1210,487,1210,465,0,950)\fs86}O Deus\N{\i1}invisível
+Dialogue: 0,0:01:33.00,0:01:38.70,Ref,,0,0,0,,{\fad(450,400)\pos(1160,374)}JOÃO   14.9
+Dialogue: 0,0:01:33.28,0:01:38.70,Titulo,,0,0,0,,{\fad(600,450)\move(1160,480,1160,458,0,950)\fs76}Quem me viu,\N{\i1}viu o Pai.
+Dialogue: 0,0:01:40.50,0:01:45.00,Ref,,0,0,0,,{\fad(450,400)\pos(1170,386)}PREGAÇÃO
+Dialogue: 0,0:01:40.78,0:01:45.00,Titulo,,0,0,0,,{\fad(600,450)\move(1170,492,1170,470,0,950)\fs65}Johnathan Brown

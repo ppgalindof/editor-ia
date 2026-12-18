@@ -1,0 +1,54 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala,Segoe UI Semibold,63,&H00EEF3F5,&H00FFFFFF,&H30101010,&H70101010,0,0,0,0,100,100,0,0,1,3,2,2,90,90,79,1
+Style: Titulo,Georgia,90,&H00EEF3F5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,0,0,1,0,2,4,0,0,0,1
+Style: Ref,Segoe UI Semibold,36,&H006DA4C5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,5,0,1,0,1,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.14,0:00:04.58,Fala,,0,0,0,,Se Moisés não viu a essência divina,
+Dialogue: 0,0:00:04.61,0:00:07.02,Fala,,0,0,0,,a glória divina,
+Dialogue: 0,0:00:07.05,0:00:09.38,Fala,,0,0,0,,então o que ele viu?
+Dialogue: 0,0:00:09.62,0:00:13.31,Fala,,0,0,0,,O Senhor disse a Moisés:
+Dialogue: 0,0:00:13.34,0:00:17.05,Fala,,0,0,0,,“Há um lugar junto a mim.\NFique de pé sobre a rocha.
+Dialogue: 0,0:00:17.08,0:00:19.14,Fala,,0,0,0,,Quando a minha glória passar,
+Dialogue: 0,0:00:19.17,0:00:21.44,Fala,,0,0,0,,vou colocá-lo numa fenda da rocha
+Dialogue: 0,0:00:21.47,0:00:24.82,Fala,,0,0,0,,e cobri-lo com a minha mão\Naté que eu tenha passado.
+Dialogue: 0,0:00:24.85,0:00:28.23,Fala,,0,0,0,,Depois tirarei a mão,\Ne você me verá pelas costas.
+Dialogue: 0,0:00:28.26,0:00:30.98,Fala,,0,0,0,,Mas o meu rosto ninguém verá.”
+Dialogue: 0,0:00:31.17,0:00:32.63,Fala,,0,0,0,,Ele não viu a glória em si.
+Dialogue: 0,0:00:32.66,0:00:35.23,Fala,,0,0,0,,Viu o que acabara de passar,
+Dialogue: 0,0:00:35.26,0:00:38.37,Fala,,0,0,0,,o brilho que ficou.
+Dialogue: 0,0:00:38.40,0:00:41.51,Fala,,0,0,0,,Foi por isso que seu rosto brilhou,
+Dialogue: 0,0:00:41.54,0:00:43.95,Fala,,0,0,0,,mas só por algum tempo.
+Dialogue: 0,0:00:43.98,0:00:47.38,Fala,,0,0,0,,Era uma glória passageira.
+Dialogue: 0,0:00:47.41,0:00:49.12,Fala,,0,0,0,,Ela não durou.
+Dialogue: 0,0:00:49.17,0:00:52.09,Fala,,0,0,0,,Mas, por meio da encarnação,
+Dialogue: 0,0:00:52.11,0:00:55.94,Fala,,0,0,0,,vemos a glória de Deus\Nno rosto de Jesus Cristo,
+Dialogue: 0,0:00:55.96,0:00:59.47,Fala,,0,0,0,,que é a imagem do Deus invisível.
+Dialogue: 0,0:00:59.51,0:01:01.93,Fala,,0,0,0,,Certamente vemos o amor\Nde Jesus por nós
+Dialogue: 0,0:01:01.96,0:01:04.39,Fala,,0,0,0,,quando ele dá a vida na cruz.
+Dialogue: 0,0:01:04.42,0:01:07.13,Fala,,0,0,0,,Mas também vemos o amor do Pai por nós
+Dialogue: 0,0:01:07.16,0:01:10.35,Fala,,0,0,0,,quando Jesus dá a vida na cruz.
+Dialogue: 0,0:01:10.52,0:01:14.79,Fala,,0,0,0,,Ele revela o amor do Pai
+Dialogue: 0,0:01:14.82,0:01:16.86,Fala,,0,0,0,,em sua morte.
+Dialogue: 0,0:01:16.98,0:01:20.84,Fala,,0,0,0,,Ele torna visível\No que antes era invisível.
+Dialogue: 0,0:01:20.86,0:01:23.10,Fala,,0,0,0,,Ninguém jamais viu a Deus.
+Dialogue: 0,0:01:23.12,0:01:24.88,Fala,,0,0,0,,Até agora.
+Dialogue: 0,0:01:24.90,0:01:27.70,Fala,,0,0,0,,E vemos Deus, vemos a glória de Deus
+Dialogue: 0,0:01:27.72,0:01:32.32,Fala,,0,0,0,,no rosto do Cristo encarnado.
+Dialogue: 0,0:01:33.11,0:01:35.67,Fala,,0,0,0,,É por isso que Jesus pôde dizer:
+Dialogue: 0,0:01:35.69,0:01:38.84,Fala,,0,0,0,,“Quem me viu, viu o Pai.”
+Dialogue: 0,0:01:39.06,0:01:42.94,Fala,,0,0,0,,Se ele revela o Pai\Ne nós somos o seu corpo,
+Dialogue: 0,0:01:42.96,0:01:46.45,Fala,,0,0,0,,o que isso diz sobre nós?
+Dialogue: 0,0:01:46.47,0:01:51.07,Fala,,0,0,0,,Ao segui-lo, nós também\Ndevemos revelar o Pai.
+Dialogue: 0,0:01:52.03,0:01:55.95,Fala,,0,0,0,,Devemos ser imagens\Nda imagem do Deus invisível.
+Dialogue: 0,0:01:55.97,0:01:57.68,Fala,,0,0,0,,Isso é salvação.
+Dialogue: 0,0:01:57.70,0:02:00.11,Fala,,0,0,0,,É sermos moldados à imagem de Cristo
+Dialogue: 0,0:02:00.13,0:02:02.20,Fala,,0,0,0,,para participarmos da comunhão,
+Dialogue: 0,0:02:02.22,0:02:06.00,Fala,,0,0,0,,da comunhão entre o Pai e o Filho.

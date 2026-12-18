@@ -1,0 +1,16 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala,Segoe UI Semibold,63,&H00EEF3F5,&H00FFFFFF,&H30101010,&H70101010,0,0,0,0,100,100,0,0,1,3,2,2,90,90,79,1
+Style: Titulo,Georgia,90,&H00EEF3F5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,0,0,1,0,2,4,0,0,0,1
+Style: Ref,Segoe UI Semibold,36,&H006DA4C5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,5,0,1,0,1,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 1,0:00:00.00,0:00:01.00,Ref,,0,0,0,,{\an4\pos(117,217)\fs47\fsp8}ACTS  2:42
+Dialogue: 1,0:00:00.00,0:00:01.00,Titulo,,0,0,0,,{\an4\pos(105,420)\fs157}Why pray
+Dialogue: 1,0:00:00.00,0:00:01.00,Titulo,,0,0,0,,{\an4\pos(98,610)\fs176\i1\c&H93C9EF&}together?

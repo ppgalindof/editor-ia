@@ -1,0 +1,30 @@
+# Guia de estilo Tomoteros
+
+## Direção editorial
+
+Conteúdo em inglês, com voz original do pregador e narrativa fiel ao contexto. Abertura com pergunta ou afirmação da própria pregação, desenvolvimento, clímax e aplicação. A preferência de duração é de 5 a 10 minutos.
+
+## Identidade visual
+
+| Elemento | Direção |
+| --- | --- |
+| Preto carvão | #101010 |
+| Dourado envelhecido | #C4A46B |
+| Branco marfim | #F2EBDD |
+| Vermelho profundo | #742D2D (acento opcional) |
+| Títulos e passagens | Georgia ou serifas de caráter editorial |
+| Chamadas compactas | Impact, Bahnschrift ou sans-serif de alta legibilidade |
+
+Use luz quente e sombras azuladas, contraste equilibrado, espaço de leitura e composição sóbria. Varie as imagens de acordo com o conteúdo da pregação. Selecione fotografias, obras e mapas de acervos conforme a necessidade e registre a licença. Gere ilustrações específicas quando a cena pedir uma representação original.
+
+## Motion graphics
+
+Revele palavras e cláusulas no ritmo da fala. Mostre a referência bíblica durante a leitura, confira a tradução e diferencie comentários do pregador. Use máscaras, dissoluções, movimentos de câmera e mudanças de escala motivadas pela narrativa. Priorize legibilidade e tempo de leitura. Consulte [as fontes de motion graphics](motion%20graphics/fontes.json) e [o painel visual](referencias-visuais/index.html).
+
+## Thumbnail
+
+Escolha entre retrato real do pregador, cena bíblica cinematográfica ou composição histórica. Use de duas a cinco palavras em inglês, uma ideia central e contraste suficiente para leitura a 160 × 90. Preserve o canto inferior direito para a duração. [Modelos e renderizador](thumbnails/README.md).
+
+## Som e entrega
+
+A voz deve permanecer em primeiro plano, com trilha instrumental original ou licenciada. Entregue MP4 progressivo H.264, áudio AAC-LC estéreo a 48 kHz, proporção 16:9 e cor Rec. 709 para SDR. Preserve a taxa de quadros e a resolução adequada à fonte.

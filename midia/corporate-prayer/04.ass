@@ -1,0 +1,34 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala,Segoe UI Semibold,63,&H00EEF3F5,&H00FFFFFF,&H30101010,&H70101010,0,0,0,0,100,100,0,0,1,3,2,2,90,90,79,1
+Style: Titulo,Georgia,90,&H00EEF3F5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,0,0,1,0,2,4,0,0,0,1
+Style: Ref,Segoe UI Semibold,36,&H006DA4C5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,5,0,1,0,1,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:09.65,0:00:15.23,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:09.65,0:00:15.23,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}ACTS  4:24
+Dialogue: 1,0:00:09.65,0:00:15.23,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:09.81,0:00:15.23,Titulo,,0,0,0,,{\an4\fs62\fad(220,220)\move(135,469,135,445,0,490)}Sovereign Lord,
+Dialogue: 1,0:00:11.43,0:00:15.23,Titulo,,0,0,0,,{\an4\fs62\fad(220,220)\move(135,545,135,521,0,490)}who made the heaven and the earth
+Dialogue: 1,0:00:13.23,0:00:15.23,Titulo,,0,0,0,,{\an4\fs62\fad(220,220)\move(135,620,135,596,0,490)\i1\c&H99CCF0&}and the sea and everything in them.
+Dialogue: 0,0:00:18.51,0:00:21.32,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:18.51,0:00:21.32,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:19.68,0:00:21.32,Titulo,,0,0,0,,{\an4\fs123\fad(220,220)\move(135,469,135,445,0,490)\i1\c&H99CCF0&}Power
+Dialogue: 0,0:00:22.40,0:00:27.77,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:22.40,0:00:27.77,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}ACTS  4:31  ·  AS SPOKEN
+Dialogue: 1,0:00:22.40,0:00:27.77,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:22.44,0:00:27.77,Titulo,,0,0,0,,{\an4\fs62\fad(220,220)\move(135,469,135,445,0,490)}When they had prayed earnestly,
+Dialogue: 1,0:00:23.89,0:00:27.77,Titulo,,0,0,0,,{\an4\fs62\fad(220,220)\move(135,545,135,521,0,490)}the place where they had gathered
+Dialogue: 1,0:00:25.51,0:00:27.77,Titulo,,0,0,0,,{\an4\fs62\fad(220,220)\move(135,620,135,596,0,490)\i1\c&H99CCF0&}together was shaken,
+Dialogue: 0,0:00:27.93,0:00:34.88,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:27.93,0:00:34.88,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}ACTS  4:31  ·  AS SPOKEN
+Dialogue: 1,0:00:27.93,0:00:34.88,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:28.06,0:00:34.88,Titulo,,0,0,0,,{\an4\fs56\fad(220,220)\move(135,469,135,445,0,490)}and they were all filled with the Holy Spirit
+Dialogue: 1,0:00:31.40,0:00:34.88,Titulo,,0,0,0,,{\an4\fs56\fad(220,220)\move(135,537,135,513,0,490)}and began to speak the word of God
+Dialogue: 1,0:00:33.33,0:00:34.88,Titulo,,0,0,0,,{\an4\fs56\fad(220,220)\move(135,606,135,582,0,490)\i1\c&H99CCF0&}with confidence.

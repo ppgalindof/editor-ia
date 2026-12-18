@@ -1,0 +1,44 @@
+# Gravacoes, renderizacoes, projetos de edicao e transcricoes locais
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.flac
+*.aac
+*.drp
+*.dra
+*.srt
+*.jsonl
+*.part
+*.working.*
+/exports/*
+!/exports/.gitkeep
+/entrega/capa.jpg
+/edicao/cortes.json
+/midia/corporate-prayer/concat.txt
+/midia/corporate-prayer/Why-the-Church-Prays-Together.xml
+
+# Acervo externo e amostras com imagem de pregadores
+/motion graphics/*.gif
+/thumbnails/referencias-anexadas.jpg
+/thumbnails/jeffrey-homstad-frame.jpg
+/thumbnails/01-pregador.jpg
+/thumbnails/previews.jpg
+/thumbnails/previews-160.jpg
+/thumbnails/teste-*.jpg
+
+# Arquivos de ambiente local, caches e credenciais
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.cache/
+.local/
+.env
+.env.*
+*.pem
+*.key
+Thumbs.db
+.DS_Store

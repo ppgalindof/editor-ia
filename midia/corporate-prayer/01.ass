@@ -1,0 +1,18 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala,Segoe UI Semibold,63,&H00EEF3F5,&H00FFFFFF,&H30101010,&H70101010,0,0,0,0,100,100,0,0,1,3,2,2,90,90,79,1
+Style: Titulo,Georgia,90,&H00EEF3F5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,0,0,1,0,2,4,0,0,0,1
+Style: Ref,Segoe UI Semibold,36,&H006DA4C5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,5,0,1,0,1,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.16,0:00:06.96,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:00.16,0:00:06.96,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}JEFFREY HOMSTAD
+Dialogue: 1,0:00:00.16,0:00:06.96,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:00.81,0:00:06.96,Titulo,,0,0,0,,{\an4\fs94\fad(220,220)\move(135,469,135,445,0,490)}Why gather
+Dialogue: 1,0:00:03.31,0:00:06.96,Titulo,,0,0,0,,{\an4\fs94\fad(220,220)\move(135,584,135,560,0,490)\i1\c&H99CCF0&}to pray?

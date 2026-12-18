@@ -1,0 +1,32 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+ScaledBorderAndShadow: yes
+WrapStyle: 2
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala,Segoe UI Semibold,63,&H00EEF3F5,&H00FFFFFF,&H30101010,&H70101010,0,0,0,0,100,100,0,0,1,3,2,2,90,90,79,1
+Style: Titulo,Georgia,90,&H00EEF3F5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,0,0,1,0,2,4,0,0,0,1
+Style: Ref,Segoe UI Semibold,36,&H006DA4C5,&H00FFFFFF,&H80101010,&HA0101010,0,0,0,0,100,100,5,0,1,0,1,4,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.60,0:00:04.40,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:00.60,0:00:04.40,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}ACTS  2:37–47
+Dialogue: 1,0:00:00.60,0:00:04.40,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:00.90,0:00:04.40,Titulo,,0,0,0,,{\an4\fs86\fad(220,220)\move(135,469,135,445,0,490)}Corporate prayer
+Dialogue: 0,0:00:04.50,0:00:08.26,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:04.50,0:00:08.26,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}ACTS  2:42
+Dialogue: 1,0:00:04.50,0:00:08.26,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:04.52,0:00:08.26,Titulo,,0,0,0,,{\an4\fs68\fad(220,220)\move(135,469,135,445,0,490)}And they devoted themselves
+Dialogue: 1,0:00:06.15,0:00:08.26,Titulo,,0,0,0,,{\an4\fs68\fad(220,220)\move(135,552,135,528,0,490)}to the apostles’ teaching
+Dialogue: 1,0:00:07.40,0:00:08.26,Titulo,,0,0,0,,{\an4\fs68\fad(220,220)\move(135,635,135,611,0,490)\i1\c&H99CCF0&}and the fellowship,
+Dialogue: 0,0:00:08.43,0:00:12.32,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:08.43,0:00:12.32,Ref,,0,0,0,,{\an4\pos(135,320)\fs38\fsp5\fad(260,220)}ACTS  2:42
+Dialogue: 1,0:00:08.43,0:00:12.32,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:08.58,0:00:12.32,Titulo,,0,0,0,,{\an4\fs74\fad(220,220)\move(135,469,135,445,0,490)}to the breaking of the bread
+Dialogue: 1,0:00:09.90,0:00:12.32,Titulo,,0,0,0,,{\an4\fs74\fad(220,220)\move(135,559,135,535,0,490)\i1\c&H99CCF0&}and to the prayers.
+Dialogue: 0,0:00:15.75,0:00:20.60,Titulo,,0,0,0,,{\an7\pos(0,0)\bord0\shad0\1c&H17130D&\1a&H62&\fad(450,350)\p1}m 0 0 l 1920 0 1920 1080 0 1080
+Dialogue: 1,0:00:15.75,0:00:20.60,Titulo,,0,0,0,,{\an7\pos(135,375)\bord0\shad0\1c&H79ACD6&\fad(180,250)\fscx1\t(0,650,0.7,\fscx100)\p1}m 0 0 l 145 0 145 4 0 4
+Dialogue: 1,0:00:15.85,0:00:20.60,Titulo,,0,0,0,,{\an4\fs92\fad(220,220)\move(135,469,135,445,0,490)}The prayer
+Dialogue: 1,0:00:16.18,0:00:20.60,Titulo,,0,0,0,,{\an4\fs92\fad(220,220)\move(135,581,135,557,0,490)\i1\c&H99CCF0&}meetings

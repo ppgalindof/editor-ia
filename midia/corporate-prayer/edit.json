@@ -1,0 +1,166 @@
+{
+  "fps": 30,
+  "duration": 405.16666666666663,
+  "cuts": [
+    {
+      "title": "Why gather in person?",
+      "source_in": 968.9333333333333,
+      "source_out": 982.4666666666667,
+      "timeline_in": 0,
+      "frames": 406,
+      "media": "midia\\corporate-prayer\\chapter-01.mov"
+    },
+    {
+      "title": "Devoted to the prayers",
+      "source_in": 289.7,
+      "source_out": 336.5,
+      "timeline_in": 13.533333333333333,
+      "frames": 1404,
+      "media": "midia\\corporate-prayer\\chapter-02.mov"
+    },
+    {
+      "title": "With one accord",
+      "source_in": 511.1666666666667,
+      "source_out": 545.3333333333334,
+      "timeline_in": 60.33333333333333,
+      "frames": 1025,
+      "media": "midia\\corporate-prayer\\chapter-03.mov"
+    },
+    {
+      "title": "Boldness in Acts",
+      "source_in": 736.9666666666667,
+      "source_out": 771.9666666666667,
+      "timeline_in": 94.5,
+      "frames": 1050,
+      "media": "midia\\corporate-prayer\\chapter-04.mov"
+    },
+    {
+      "title": "Prayer and unity",
+      "source_in": 996.9333333333333,
+      "source_out": 1071.4333333333334,
+      "timeline_in": 129.5,
+      "frames": 2235,
+      "media": "midia\\corporate-prayer\\chapter-05.mov"
+    },
+    {
+      "title": "Prayer in conflict",
+      "source_in": 1178.5666666666666,
+      "source_out": 1226.0,
+      "timeline_in": 204.0,
+      "frames": 1423,
+      "media": "midia\\corporate-prayer\\chapter-06.mov"
+    },
+    {
+      "title": "Our Father",
+      "source_in": 1426.6666666666667,
+      "source_out": 1473.0,
+      "timeline_in": 251.43333333333334,
+      "frames": 1390,
+      "media": "midia\\corporate-prayer\\chapter-07.mov"
+    },
+    {
+      "title": "Bring your need to prayer",
+      "source_in": 1534.4,
+      "source_out": 1569.9333333333334,
+      "timeline_in": 297.76666666666665,
+      "frames": 1066,
+      "media": "midia\\corporate-prayer\\chapter-08.mov"
+    },
+    {
+      "title": "Find a way to pray together",
+      "source_in": 1615.5666666666666,
+      "source_out": 1652.2666666666667,
+      "timeline_in": 333.29999999999995,
+      "frames": 1101,
+      "media": "midia\\corporate-prayer\\chapter-09.mov"
+    },
+    {
+      "title": "Commit to the prayers",
+      "source_in": 1795.5,
+      "source_out": 1830.6666666666667,
+      "timeline_in": 369.99999999999994,
+      "frames": 1055,
+      "media": "midia\\corporate-prayer\\chapter-10.mov"
+    }
+  ],
+  "illustrations": [
+    [
+      0,
+      969.15,
+      976.1,
+      "gathering"
+    ],
+    [
+      1,
+      290.4,
+      306.85,
+      "fellowship"
+    ],
+    [
+      2,
+      528.7,
+      545.1,
+      "gathering"
+    ],
+    [
+      3,
+      746.0,
+      752.8,
+      "rays"
+    ],
+    [
+      3,
+      758.8,
+      771.8,
+      "gathering"
+    ],
+    [
+      4,
+      1009.5,
+      1025.0,
+      "fellowship"
+    ],
+    [
+      4,
+      1060.8,
+      1071.41,
+      "gathering"
+    ],
+    [
+      5,
+      1178.7,
+      1187.0,
+      "fellowship"
+    ],
+    [
+      5,
+      1201.2,
+      1225.95,
+      "gathering"
+    ],
+    [
+      6,
+      1430.5,
+      1444.4,
+      "gathering"
+    ],
+    [
+      7,
+      1564.9,
+      1569.9,
+      "fellowship"
+    ],
+    [
+      8,
+      1643.3,
+      1652.15,
+      "fellowship"
+    ],
+    [
+      9,
+      1820.7,
+      1830.64,
+      "gathering"
+    ]
+  ]
+}
