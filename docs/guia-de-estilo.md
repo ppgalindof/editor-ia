@@ -23,7 +23,7 @@ Revele palavras e cláusulas no ritmo da fala. Mostre a referência bíblica dur
 
 ## Thumbnail
 
-Escolha entre retrato real do pregador, cena bíblica cinematográfica ou composição histórica. Use de duas a cinco palavras em inglês, uma ideia central e contraste suficiente para leitura a 160 × 90. Preserve o canto inferior direito para a duração. [Modelos e renderizador](../thumbnails/README.md).
+Escolha entre retrato real do próprio pregador, fotografia licenciada ou obra de acervo online relacionada à pregação. Imagens geradas por IA ficam reservadas às ilustrações internas do vídeo. Use de duas a cinco palavras em inglês, uma ideia central e contraste suficiente para leitura a 160 × 90. Preserve o canto inferior direito para a duração. Guarde a capa e a imagem de origem em `thumbnails/<Nome>/`. [Modelos e renderizador](../thumbnails/README.md).
 
 ## Som e entrega
 
