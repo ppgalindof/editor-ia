@@ -15,9 +15,9 @@ Os três modelos exportam JPEG 1920 × 1080. O texto em marfim e dourado funcion
 Execute na raiz deste projeto. `-Chamada` recebe as linhas na ordem de leitura. `-Contexto` aceita o nome do pregador ou a referência bíblica. Ajuste `-FocoX`, `-FocoY` e `-Zoom` para preservar olhos, gesto ou objeto em destaque.
 
 ```powershell
-& ./thumbnails/render-thumbnail.ps1 -Modelo pregador -Imagem thumbnails/jeffrey-homstad-frame.jpg -Chamada @('WHY PRAY','TOGETHER?') -Contexto 'JEFFREY HOMSTAD' -FocoX 0.49 -FocoY 0.10 -Zoom 1.27 -Saida thumbnails/teste-pregador.jpg
-& ./thumbnails/render-thumbnail.ps1 -Modelo cinematografico -Imagem referencias-visuais/moses.png -Chamada @('What did','Moses see?') -Contexto 'JOHN 1:18' -Saida thumbnails/teste-cinematografico.jpg
-& ./thumbnails/render-thumbnail.ps1 -Modelo historico -Imagem midia/corporate-prayer/gathering.png -Chamada @('When the','church','prayed') -Contexto 'ACTS 1:14' -FocoX 0.82 -FocoY 0.5 -Saida thumbnails/teste-historico.jpg
+& ./scr/render-thumbnail.ps1 -Modelo pregador -Imagem thumbnails/jeffrey-homstad-frame.jpg -Chamada @('WHY PRAY','TOGETHER?') -Contexto 'JEFFREY HOMSTAD' -FocoX 0.49 -FocoY 0.10 -Zoom 1.27 -Saida thumbnails/teste-pregador.jpg
+& ./scr/render-thumbnail.ps1 -Modelo cinematografico -Imagem referencias-visuais/moses.png -Chamada @('What did','Moses see?') -Contexto 'JOHN 1:18' -Saida thumbnails/teste-cinematografico.jpg
+& ./scr/render-thumbnail.ps1 -Modelo historico -Imagem midia/corporate-prayer/gathering.png -Chamada @('When the','church','prayed') -Contexto 'ACTS 1:14' -FocoX 0.82 -FocoY 0.5 -Saida thumbnails/teste-historico.jpg
 ```
 
 ## Fontes dos exemplos

@@ -1,0 +1,54 @@
+> 376.43 413.7 Before we ask
+@ 379.0 402.0 prayer.png
++ 378.9 385.7 100 DAVID R HETHORN | 379.4 Before we ask | 382.2 *for anything
++ 386 402.1 112 MATTHEW  6:9 | 390.45 Hallowed be | 392.96 *thy name.
+> 30.4 43.76 The first petition
+@ 30.5 43.65 bloch.png
++ 30.65 36.72 88 MATTHEW  6:9 | 30.75 After this manner | 34.28 therefore pray ye:
++ 36.75 43.7 70 MATTHEW  6:9 | 37.01 Our Father which art in heaven, | 41.15 *hallowed be thy name.
+> 511.9 574.47 God before our needs
+@ 538.0 554.6 scripture.png
++ 535.4 554.6 81 THE FIRST DESIRE | 538.2 What is our first desire? | 546.1 *That God be honoured.
++ 560.6 573.9 88 | 560.72 The redeemed heart | 563.62 *longs to honour God.
+> 767.8 830.9 Our Father
+@ 781.25 802.5 father.png
+@ 803.0 820.7 scripture.png
++ 781.4 801.2 104 | 781.6 The right to say | 786.0 *Father
++ 802.98 820.52 61 JOHN  1:12  ·  AS SPOKEN | 803.22 As many as received him, | 809.95 to them gave he the power | 815.14 to become the sons of God, | 818.3 *even to them that believe on his name.
+> 932.42 1013.58 Nearness and reverence
+@ 932.5 949.7 father.png
+@ 951.2 969.2 glory.png
++ 932.56 949.63 105 | 932.6 Nearness | 935.1 *and reverence
++ 950.85 968.95 59 | 952.4 Our Father in heaven | 962.3 Near enough to be called Father. | 965.64 *High enough to be feared.
++ 993.1 1004.9 89 | 993.28 He is both near | 996.38 *and in heaven.
+> 1338.05 1452.08 What hallowed means
+@ 1374.2 1389.7 sanctuary.png
+@ 1390.9 1401.1 glory.png
+@ 1409.2 1419.0 sanctuary.png
+@ 1429.0 1439.35 glory.png
++ 1338.28 1348.42 116 MATTHEW  6:9 | 1338.8 Hallowed | 1342.97 *be thy name
++ 1359.87 1378.6 83 | 1360.36 God is holy | 1365.58 *infinitely and eternally.
++ 1379.98 1389.62 123 | 1380.12 Holy, | 1380.54 holy, | 1380.92 *holy.
++ 1391.3 1401 56 EXODUS  15:11  ·  AS SPOKEN | 1391.47 Who is like unto the LORD among the gods? | 1394.05 Who is like thee, glorious in holiness, | 1397.78 *fearful in praises, doing wonders?
++ 1409.34 1418.95 63 ISAIAH  6:3 | 1409.46 Holy, holy, holy is the LORD of hosts: | 1415.01 *the whole earth is full of his glory.
++ 1429.78 1439.28 66 REVELATION  4:8 | 1430.83 Holy, holy, holy, | 1433.69 Lord God Almighty, | 1435.6 *which was, and is, and is to come.
++ 1439.52 1451.94 83 HALLOWED | 1441.36 Set apart | 1444.31 Sanctified | 1446.95 *Treated as sacred
+> 1503.03 1526.9 Set apart as sacred
+@ 1511.2 1526.77 sanctuary.png
++ 1511.37 1526.68 66 | 1511.65 His holiness acknowledged | 1515.64 Set apart as sacred | 1517.73 *In our hearts and in the world.
+> 1961.02 2014.72 A prayer for His glory
+@ 2009.9 2014.62 prayer.png
++ 1967.52 1985.12 58 | 1973.5 A plea | 1980.5 *that God would cause his name to be hallowed.
++ 2009.96 2014.6 100 JOHN  12:28 | 2010.72 Father, | 2011.92 *glorify thy name.
+> 2244.78 2308.97 The petition becomes a life
+@ 2245.0 2260.3 everyday.png
+@ 2280.3 2286.85 bloch.png
++ 2245.0 2260.17 91 | 2245.25 The petition | 2246.7 *has to become a life.
++ 2280.54 2286.83 58 MATTHEW  5:16  ·  AS SPOKEN | 2280.65 Let your light so shine among men, | 2282.12 that they may see your good works | 2284.45 *and glorify your Father in heaven.
++ 2296.8 2308.75 80 | 2296.9 Prayer and conduct | 2304.0 *belong together.
+> 2487.18 2497.63 The fruit of holiness
++ 2487.5 2497.46 64 | 2487.6 Holiness | 2492.4 *the fruit of our standing before God
+> 2880.4 2948.6 Sunday and Monday
+@ 2885.3 2891.4 everyday.png
++ 2885.53 2891.25 90 | 2885.6 Does our life | 2887.0 *hallow his name?
++ 2931.28 2939.84 110 | 2931.6 Sunday | 2935.5 *Monday

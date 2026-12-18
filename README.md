@@ -22,42 +22,38 @@ As skills também podem ser instaladas no diretório pessoal de skills do Codex.
 
 Os textos públicos são preparados em inglês. A descrição inclui pregador, igreja, título original da pregação, data em que foi pregada e link da fonte.
 
+## Início rápido
+
+Execute na raiz em PowerShell. Use uma pasta por pregação. Para uma fonte local, coloque o arquivo em `midia/tema/source.mp4`. Para SermonAudio, acrescente `--url` e o link da pregação ao primeiro `retomar`.
+
+```powershell
+./scr/editor.ps1 tema retomar
+./scr/editor.ps1 tema ler 0 1200
+# Após a seleção editorial e a criação de midia/tema/plano.txt
+./scr/editor.ps1 tema plano
+./scr/editor.ps1 tema retomar --nome Nome-Ingles
+```
+
+A automação salva o progresso, preserva os MP4 existentes e reutiliza os capítulos compatíveis. O modelo integrado gera 720p30 a partir de material 16:9 SDR com 30 fps constantes. As demais fontes precisam de montagem adequada à sua taxa de quadros.
+
+[Instalação e manual do fluxo](docs/fluxo.md) · [Guia de estilo](docs/guia-de-estilo.md) · [Modelos de capa](thumbnails/README.md) · [Plano de exemplo](midia/hallowed-be-thy-name/plano.txt)
+
 ## Estrutura
 
 | Caminho | Conteúdo |
 | --- | --- |
 | `AGENTS.md` | Instruções para agentes de edição |
 | `skills/` | Skills reutilizáveis |
-| `guia-de-estilo.md` | Direção artística do canal |
-| `thumbnails/` | Renderizador PowerShell, modelos e guia |
+| `docs/` | Manual de produção, guia de estilo e histórico |
+| `scr/` | Editor, importação, catálogo, gráficos e renderizador de capas |
+| `scr/receitas/` | Scripts históricos por pregação |
+| `tests/` | Testes de unidade e integração |
+| `thumbnails/` | Modelos, referências e guia de capas |
 | `motion graphics/` | Catálogo de referências, fontes e licenças |
 | `referencias-visuais/` | Ilustrações criadas para o projeto e painel de referências |
 | `edicao/`, `english/`, `entrega/` | Materiais da primeira edição |
 | `midia/` | Mídia de origem, elementos e materiais por pregação |
 | `exports/` | MP4 final e thumbnail prontos para upload |
-
-## Ambiente técnico
-
-O ambiente original é Windows com PowerShell, Python 3.13, NumPy, Faster Whisper para transcrição, FFmpeg com suporte a H.264 NVENC e libass e, quando disponível, DaVinci Resolve Studio. Os scripts PowerShell de thumbnail usam System.Drawing e as fontes instaladas no Windows.
-
-Os scripts de edição atuais são receitas específicas das duas pregações anteriores. Eles documentam as decisões e permitem reproduzi-las com os respectivos arquivos locais. Os caminhos do FFmpeg apontam para a instalação do Stremio do ambiente original, portanto ajuste-os ao instalar em outra máquina. Os scripts de renderização que utilizam NVENC requerem GPU NVIDIA compatível e drivers apropriados. A entrada de palavra/timestamp do Whisper é JSONL, em que cada linha contém uma lista de palavras no formato `[inicio_em_segundos, fim_em_segundos, texto]`.
-
-### What Did Moses See?
-
-Receita da pregação de Johnathan Brown sobre João 1:18, com corte final em inglês de 2min07s. Veja [notas de edição](english/Edit-notes.md), [roteiro](edicao/roteiro.md) e [fontes](edicao/fontes.md).
-
-- `montagem.py` gera os clipes e a transcrição a partir da gravação do pregador, identificada pelo ID no nome do arquivo em Downloads, e de `palavras.jsonl`.
-- `finalizar.py` gera a primeira versão e a trilha instrumental.
-- `english_edit.py` e `english_titles.py` geram a versão em inglês com transições e tipografia.
-
-Execute os scripts na raiz com os insumos originais disponíveis. O resultado de referência em inglês está em `english/What-Did-Moses-See.mp4` na instalação de produção.
-
-### Why the Church Prays Together
-
-Receita da pregação *Corporate Prayer*, de Jeffrey Homstad, Grace Bible Church of Conway, em 16 de dezembro de 2026, com corte de 6min45s. [Fonte da pregação](https://www.sermonaudio.com/sermons/121726053525542) · [Notas de edição](midia/corporate-prayer/Edit-notes.md).
-
-- `corporate_prayer.py` usa `midia/corporate-prayer/source.mp4`, `transcript.jsonl`, as duas ilustrações na pasta e a referência de luz cadastrada em `motion graphics/fontes.json`. Gera capítulos renderizados, trilha, vídeo final, thumbnail e dados de edição.
-- `corporate_prayer_timeline.py` usa os capítulos e a trilha para gerar o XML de timeline compatível.
 
 ## Exportação e validação
 
@@ -69,4 +65,4 @@ Verifique duração, sincronia, decodificação integral, níveis de áudio, leg
 
 O Git contém código, documentação, skills, templates, ilustrações produzidas para o projeto e catálogos. Os vídeos originais, renders, transcrições integrais, projetos binários, referência visual de terceiros e demais arquivos locais ignorados ficam na instalação de produção. As galerias podem ter prévias indisponíveis em um clone até que os arquivos de origem sejam recuperados pelo catálogo correspondente. Os materiais de terceiros conservam suas próprias condições de uso.
 
-[Histórico de versões](CHANGELOG.md) · [GitHub](https://github.com/ppgalindof/editor-ia).
+[Histórico de versões](docs/CHANGELOG.md) · [GitHub](https://github.com/ppgalindof/editor-ia).

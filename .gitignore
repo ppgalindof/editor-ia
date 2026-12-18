@@ -13,12 +13,18 @@
 *.jsonl
 *.part
 *.working.*
+/midia/*/render/
+/midia/*/*.local.json
+/midia/*/*.local.txt
+/midia/*/concat.txt
+/midia/*/*.xml
+/midia/*/thumbnail-160.jpg
+/midia/hallowed-be-thy-name/bloch-sermon.jpg
+/midia/hallowed-be-thy-name/bloch.png
 /exports/*
 !/exports/.gitkeep
 /entrega/capa.jpg
 /edicao/cortes.json
-/midia/corporate-prayer/concat.txt
-/midia/corporate-prayer/Why-the-Church-Prays-Together.xml
 
 # Acervo externo e amostras com imagem de pregadores
 /motion graphics/*.gif

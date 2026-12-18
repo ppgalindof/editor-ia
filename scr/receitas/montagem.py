@@ -2,7 +2,6 @@ from pathlib import Path
 import json, wave, subprocess, shutil, textwrap
 import numpy as np
 
-root = Path(__file__).resolve().parent
 source = next((Path.home()/'Downloads').glob('*1214262015114620*.mp4'))
 ffmpeg = Path.home()/'AppData/Local/Programs/Stremio/ffmpeg.exe'
 art = Path.home()/'.codex/generated_images/01a276d3-9b44-7ca0-9e08-3ae371915061'
@@ -28,7 +27,7 @@ def srt(rows):
     return ''.join(f'{i}\n{timecode(a)} --> {timecode(b)}\n{line}\n\n' for i,(a,b,line) in enumerate(rows,1))
 
 transcript=[]
-for s in map(json.loads,Path('palavras.jsonl').read_text().splitlines()):
+for s in map(json.loads,Path('edicao/palavras.jsonl').read_text().splitlines()):
     if s:
         line=''.join(w[2] for w in s).strip()
         for old,new in [('exegeded','exegeted'),('hods himself','hides himself'),('monogonase, faeos','monogenēs theos'),('divinity of the sun','divinity of the Son'),('Nassian','Nicene'),('Burkall','Berkhof'),('begits','begets'),('begit','beget'),('and the face of the incarnate','in the face of the incarnate'),('He taught us one','He taught as one'),('in beginning.','in begetting.'),('this beginning,','this begetting,'),('tabernacle with','tabernacled with'),('Here now the word','Hear now the word')]:

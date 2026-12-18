@@ -1,0 +1,192 @@
+{
+  "fps": 30,
+  "duration": 591.8666666666668,
+  "cuts": [
+    {
+      "title": "Before we ask",
+      "source_in": 376.43333333333334,
+      "source_out": 413.7,
+      "timeline_in": 0,
+      "frames": 1118,
+      "media": "midia\\hallowed-be-thy-name\\chapter-01.mov"
+    },
+    {
+      "title": "The first petition",
+      "source_in": 30.4,
+      "source_out": 43.766666666666666,
+      "timeline_in": 37.266666666666666,
+      "frames": 401,
+      "media": "midia\\hallowed-be-thy-name\\chapter-02.mov"
+    },
+    {
+      "title": "God before our needs",
+      "source_in": 511.9,
+      "source_out": 574.4666666666667,
+      "timeline_in": 50.63333333333333,
+      "frames": 1877,
+      "media": "midia\\hallowed-be-thy-name\\chapter-03.mov"
+    },
+    {
+      "title": "Our Father",
+      "source_in": 767.8,
+      "source_out": 830.9,
+      "timeline_in": 113.2,
+      "frames": 1893,
+      "media": "midia\\hallowed-be-thy-name\\chapter-04.mov"
+    },
+    {
+      "title": "Nearness and reverence",
+      "source_in": 932.4333333333333,
+      "source_out": 1013.5666666666667,
+      "timeline_in": 176.3,
+      "frames": 2434,
+      "media": "midia\\hallowed-be-thy-name\\chapter-05.mov"
+    },
+    {
+      "title": "What hallowed means",
+      "source_in": 1338.0666666666666,
+      "source_out": 1452.0666666666666,
+      "timeline_in": 257.43333333333334,
+      "frames": 3420,
+      "media": "midia\\hallowed-be-thy-name\\chapter-06.mov"
+    },
+    {
+      "title": "Set apart as sacred",
+      "source_in": 1503.0333333333333,
+      "source_out": 1526.9,
+      "timeline_in": 371.43333333333334,
+      "frames": 716,
+      "media": "midia\\hallowed-be-thy-name\\chapter-07.mov"
+    },
+    {
+      "title": "A prayer for His glory",
+      "source_in": 1961.0333333333333,
+      "source_out": 2014.7333333333333,
+      "timeline_in": 395.3,
+      "frames": 1611,
+      "media": "midia\\hallowed-be-thy-name\\chapter-08.mov"
+    },
+    {
+      "title": "The petition becomes a life",
+      "source_in": 2244.766666666667,
+      "source_out": 2308.9666666666667,
+      "timeline_in": 449.0,
+      "frames": 1926,
+      "media": "midia\\hallowed-be-thy-name\\chapter-09.mov"
+    },
+    {
+      "title": "The fruit of holiness",
+      "source_in": 2487.1666666666665,
+      "source_out": 2497.633333333333,
+      "timeline_in": 513.2,
+      "frames": 314,
+      "media": "midia\\hallowed-be-thy-name\\chapter-10.mov"
+    },
+    {
+      "title": "Sunday and Monday",
+      "source_in": 2880.4,
+      "source_out": 2948.6,
+      "timeline_in": 523.6666666666667,
+      "frames": 2046,
+      "media": "midia\\hallowed-be-thy-name\\chapter-11.mov"
+    }
+  ],
+  "illustrations": [
+    [
+      0,
+      379.0,
+      402.0,
+      "prayer"
+    ],
+    [
+      1,
+      30.5,
+      43.65,
+      "bloch"
+    ],
+    [
+      2,
+      538.0,
+      554.6,
+      "scripture"
+    ],
+    [
+      3,
+      781.25,
+      802.5,
+      "father"
+    ],
+    [
+      3,
+      803.0,
+      820.7,
+      "scripture"
+    ],
+    [
+      4,
+      932.5,
+      949.7,
+      "father"
+    ],
+    [
+      4,
+      951.2,
+      969.2,
+      "glory"
+    ],
+    [
+      5,
+      1374.2,
+      1389.7,
+      "sanctuary"
+    ],
+    [
+      5,
+      1390.9,
+      1401.1,
+      "glory"
+    ],
+    [
+      5,
+      1409.2,
+      1419.0,
+      "sanctuary"
+    ],
+    [
+      5,
+      1429.0,
+      1439.35,
+      "glory"
+    ],
+    [
+      6,
+      1511.2,
+      1526.77,
+      "sanctuary"
+    ],
+    [
+      7,
+      2009.9,
+      2014.62,
+      "prayer"
+    ],
+    [
+      8,
+      2245.0,
+      2260.3,
+      "everyday"
+    ],
+    [
+      8,
+      2280.3,
+      2286.85,
+      "bloch"
+    ],
+    [
+      10,
+      2885.3,
+      2891.4,
+      "everyday"
+    ]
+  ]
+}

@@ -19,11 +19,11 @@ Use luz quente e sombras azuladas, contraste equilibrado, espaço de leitura e c
 
 ## Motion graphics
 
-Revele palavras e cláusulas no ritmo da fala. Mostre a referência bíblica durante a leitura, confira a tradução e diferencie comentários do pregador. Use máscaras, dissoluções, movimentos de câmera e mudanças de escala motivadas pela narrativa. Priorize legibilidade e tempo de leitura. Consulte [as fontes de motion graphics](motion%20graphics/fontes.json) e [o painel visual](referencias-visuais/index.html).
+Revele palavras e cláusulas no ritmo da fala. Mostre a referência bíblica durante a leitura, confira a tradução e diferencie comentários do pregador. Use máscaras, dissoluções, movimentos de câmera e mudanças de escala motivadas pela narrativa. Priorize legibilidade e tempo de leitura. Consulte [as fontes de motion graphics](../motion%20graphics/fontes.json) e [o painel visual](../referencias-visuais/index.html).
 
 ## Thumbnail
 
-Escolha entre retrato real do pregador, cena bíblica cinematográfica ou composição histórica. Use de duas a cinco palavras em inglês, uma ideia central e contraste suficiente para leitura a 160 × 90. Preserve o canto inferior direito para a duração. [Modelos e renderizador](thumbnails/README.md).
+Escolha entre retrato real do pregador, cena bíblica cinematográfica ou composição histórica. Use de duas a cinco palavras em inglês, uma ideia central e contraste suficiente para leitura a 160 × 90. Preserve o canto inferior direito para a duração. [Modelos e renderizador](../thumbnails/README.md).
 
 ## Som e entrega
 
