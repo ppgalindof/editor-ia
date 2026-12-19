@@ -19,7 +19,7 @@ As skills também podem ser instaladas no diretório pessoal de skills do Codex.
 1. Obter a gravação pela opção de download disponibilizada pela fonte e confirmar os créditos.
 2. Transcrever e analisar a pregação integral, mapeando fala, argumentos, referências bíblicas e timestamps.
 3. Selecionar um corte coerente de 5 a 10 minutos, quando a mensagem sustentar essa duração.
-4. Criar a montagem, ilustrar as falas com imagens novas, desenvolver versículos animados e tratar cor e áudio.
+4. Criar a montagem, ilustrar as falas com imagens novas e zoom suave, revelar as palavras pronunciadas sobre as cenas com motion graphics e tratar cor e áudio.
 5. Gerar thumbnail em inglês, projeto/timeline editável e demais materiais de produção.
 6. Renderizar e validar o MP4 e conferir a capa em `exports/`.
 7. Após a [configuração do canal](docs/youtube.md), o fluxo completo agenda a nova edição para o primeiro dia livre a partir de amanhã, às **18h de Brasília**, inclusive fins de semana. Entregar no chat título, descrição, hashtags, tags e o resultado da programação.

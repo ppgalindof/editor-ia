@@ -1,7 +1,10 @@
 # Histórico de versões
 
-## Próxima versão
+## 0.4.0 — 2026-12-19
 
+- Zoom de ilustrações por interpolação subpixel com transição de velocidade suave, preservando 30 ou 29,97 fps.
+- Estilo aprovado de cena ilustrada `+imagem`, com fundo escuro, texto em marfim e dourado revelado no ritmo da fala, e dissolução conjunta da arte e da tipografia.
+- Skills e guia visual atualizados para aplicar esse estilo nas futuras edições.
 - Render e timeline XML em 1080p para fontes compatíveis de alta resolução, mantendo 720p para fontes de resolução inferior.
 - Confirmação do agendamento com novas consultas por até 15 segundos se a atualização da API ainda não estiver visível, sem repetir o upload ou a alteração de status.
 

@@ -19,7 +19,7 @@ Use luz quente e sombras azuladas, contraste equilibrado, espaço de leitura e c
 
 ## Motion graphics
 
-Revele palavras e cláusulas no ritmo da fala. Mostre a referência bíblica durante a leitura, confira a tradução e diferencie comentários do pregador. Use máscaras, dissoluções, movimentos de câmera e mudanças de escala motivadas pela narrativa. Priorize legibilidade e tempo de leitura. Consulte [as fontes de motion graphics](../motion%20graphics/fontes.json) e [o painel visual](../referencias-visuais/index.html).
+Revele palavras e cláusulas no ritmo da fala. O estilo aprovado em 19/12/2026 entra por dissolução em uma ilustração em tela cheia, com o assunto à direita, sombras escuras à esquerda e texto em marfim e dourado que aparece por cláusula enquanto a voz continua. O texto e a imagem saem juntos por dissolução para retornar ao pregador. Use `@` com `+imagem` em cenas onde as próprias palavras ganham força com a ilustração. O zoom de 5,5% usa interpolação subpixel e aceleração e desaceleração suaves para evitar a vibração de recortes arredondados por quadro. Mostre a referência bíblica durante a leitura, confira a tradução, diferencie comentários do pregador e mantenha linhas curtas para leitura. Consulte [as fontes de motion graphics](../motion%20graphics/fontes.json) e [o painel visual](../referencias-visuais/index.html).
 
 ## Thumbnail
 

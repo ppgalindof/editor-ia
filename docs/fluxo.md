@@ -61,10 +61,19 @@ Crie `midia/tema/plano.txt` em UTF-8 com tempos em segundos da fonte. O exemplo 
 ```
 
 - `>` abre um corte com início, fim e título. A ordem define a montagem.
-- `@` coloca uma imagem PNG ou JPEG da pasta por pelo menos 1,4 segundo, com movimento e dissolução.
+- `@` coloca uma imagem PNG ou JPEG da pasta por pelo menos 1,4 segundo, com zoom subpixel de 5,5% e dissolução suave. A imagem sem cartão ocupa toda a tela.
+- `+imagem` usa a mesma estrutura de tempos e linhas dos demais cartões. Deve estar inteiramente dentro de um único `@` do mesmo corte. A imagem é enquadrada no lado direito e fundida a um fundo escuro à esquerda. As frases em marfim e dourado são reveladas por cláusula no ritmo da voz e dissolvem junto com a imagem. Use a origem da arte ou uma imagem cujo assunto fique bem no recorte à direita. Prefira frases curtas de até aproximadamente 30 caracteres por linha e confira a prévia.
 - `+verso` ou `+` revela cláusulas em sequência. `+destaque` usa escala e `+rodape` entra lateralmente sobre uma faixa. Depois dos tempos vêm tamanho de fonte e rótulo opcional. Cada barra separa uma linha, com tempo de entrada e texto. O asterisco destaca a linha.
 - `auto` usa o início de uma frase única na transcrição dentro do cartão. Se houver zero ou várias ocorrências, ajuste o intervalo ou informe o tempo manual. O alinhamento não verifica traduções bíblicas. Confira o texto, a referência, a duração e as margens.
 - [Plano da última edição](../midia/hallowed-be-thy-name/plano.txt) e [notas das imagens](../midia/hallowed-be-thy-name/Edit-notes.md). Para reproduzir a montagem obtenha a fonte e reconstitua a imagem de domínio público indicada nas notas.
+
+Exemplo do estilo aprovado para *What Is True Repentance?*, de Joel Beeke, com a obra de Jusepe de Ribera, *The Tears of Saint Peter* (ca. 1612–13, domínio público, [Metropolitan Museum of Art](https://commons.wikimedia.org/wiki/File:The_Tears_of_Saint_Peter_MET_DP286357.jpg)). Use a obra original na pasta de produção.
+
+```text
+> 623.22 653.82 Repentance arises from a broken heart
+@ 627.47 640.48 peter-original.jpg
++imagem 627.72 640.20 60 DR. JOEL BEEKE | 627.88 Repentance arises from | 629.38 *a heart broken over sin, | 631.72 *a heart thirsting after God, | 634.62 a godly sorrow | 636.72 that works repentance | 638.24 *and cannot do without God.
+```
 
 ## Renderização e retomada
 

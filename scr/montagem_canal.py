@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from editor import command, probe, transcript, validate
 from graficos import STYLES, align, card
 from fonte import save_json
+from movimento import render as render_motion
 
 
 def parse(folder, duration, fps=30):
@@ -67,6 +68,11 @@ def parse(folder, duration, fps=30):
             raise ValueError(f"plano.txt linha {number}: {exc}") from exc
     if not cuts:
         raise ValueError("plano vazio")
+    for index, entries in enumerate(titles):
+        for a, b, _, _, _, style in entries:
+            if style == 'imagem' and sum(i == index and start <= a and b <= end
+                                         for i, start, end, _ in plates) != 1:
+                raise ValueError(f"Cartão +imagem em {a:g}s deve estar dentro de uma única imagem @ do corte.")
     return cuts, titles, plates
 
 
@@ -229,7 +235,8 @@ def build(folder, name=None, reencode=False):
     header = Path('edicao/titulos.ass').read_text(encoding='utf8').split('[Events]')[0] + (
         '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n')
     # Cada revisão conserva os capítulos anteriores. Reutilizar apenas entradas idênticas.
-    version = hashlib.sha256(Path(__file__).read_bytes() + Path(__file__).with_name('graficos.py').read_bytes()).hexdigest()[:12]
+    version = hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes()
+                                     for name in ('montagem_canal.py', 'graficos.py', 'movimento.py'))).hexdigest()[:12]
     stamp = (version, source.stat().st_size, source.stat().st_mtime_ns)
     def digest(*parts):
         return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
@@ -248,12 +255,21 @@ def build(folder, name=None, reencode=False):
         count=round(seconds*fps)
         cards=header
         for start,end,label,rows,size,style in titles[i]:
-            cards+=card(start-first,min(last,end)-first,label,[(at-first,text) for at,text in rows],size=size,style=style)
+            if style != 'imagem':
+                cards+=card(start-first,min(last,end)-first,label,[(at-first,text) for at,text in rows],size=size,style=style)
         images = [(a,b,f,(folder/f).stat().st_size,(folder/f).stat().st_mtime_ns)
                   for idx,a,b,f in plates if idx == i]
-        uid = digest(stamp, first, last, i%2, i==len(cuts)-1, images, cards)
+        uid = digest(stamp, first, last, i%2, i==len(cuts)-1, images, cards, titles[i])
         ass = media / f'{uid}.ass'
         save(ass,cards)
+        out=media/f'chapter-{uid}.mov'
+        cached = False
+        if out.exists():
+            try:
+                v, a, _ = probe(out)
+                cached = int(v.get('nb_frames',0)) == count and a.get('codec_name') == 'pcm_s16le'
+            except ValueError:
+                pass
 
         inputs=['-ss',f'{first:.6f}','-i',source]
         scale=f'scale={width}:{height}:flags=lanczos,'
@@ -263,24 +279,29 @@ def build(folder, name=None, reencode=False):
         for j,(_,a,b,image) in enumerate((p for p in plates if p[0]==i),1):
             offset=round((a-first)*fps)
             length=min(round((b-a)*fps),count-offset)
-            inputs+=['-i',folder/image]
-            direction='1-' if (i+j)%2==0 else ''
-            motion_filter=f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='1.018+0.065*({direction}on/{length})':x='(iw-iw/zoom)*0.65':y='(ih-ih/zoom)*0.49':d={length}:s={width}x{height}:fps={rate}"
-            nodes.append(f'[{j}:v]{motion_filter},format=yuva420p,fade=in:0:18:alpha=1,fade=out:{length-21}:20:alpha=1,setpts=(N+{offset})/(({rate})*TB)[plate{j}]')
+            illustrated = [entry for entry in titles[i] if entry[-1] == 'imagem' and a <= entry[0] and entry[1] <= b]
+            motion = media/f'motion-{uid}-{j}.mp4'
+            if not cached:
+                render_motion(folder/image, motion, width, height, rate, length,
+                              reverse=(i+j)%2==0, illustrated=bool(illustrated))
+            inputs+=['-i',motion]
+            graphics = ''
+            if illustrated:
+                plate_ass = media/f'{uid}-image-{j}.ass'
+                origin = first + float(offset/fps)
+                text = header
+                for start,end,label,rows,size,style in illustrated:
+                    text += card(start-origin, end-origin, label, [(at-origin,line) for at,line in rows],
+                                 size=size, style=style)
+                save(plate_ass, text)
+                graphics = f'ass={plate_ass.as_posix()},'
+            nodes.append(f'[{j}:v]{graphics}format=yuva420p,fade=in:0:14:alpha=1,fade=out:{length-15}:14:alpha=1,setpts=(N+{offset})/(({rate})*TB)[plate{j}]')
             nodes.append(f'[{picture}][plate{j}]overlay=eof_action=pass[p{j}]')
             picture=f'p{j}'
         fade=f',fade=out:st={seconds-1.0}:d=0.96' if i==len(cuts)-1 else ''
         nodes.append(f'[{picture}]ass={ass.as_posix()}{fade}[picture]')
         af=f'[0:a]aresample=48000,highpass=f=72,equalizer=f=260:t=q:w=1:g=-2,acompressor=threshold=0.125:ratio=2:attack=10:release=140:makeup=1.30,afade=t=in:d=0.035,afade=t=out:st={seconds-0.045}:d=0.045,apad,atrim=end_sample={round(count*48000/fps)},asetpts=PTS-STARTPTS[voice]'
         nodes.append(af)
-        out=media/f'chapter-{uid}.mov'
-        cached = False
-        if out.exists():
-            try:
-                v, a, _ = probe(out)
-                cached = int(v.get('nb_frames',0)) == count and a.get('codec_name') == 'pcm_s16le'
-            except ValueError:
-                pass
         if cached:
             reused += 1
         else:

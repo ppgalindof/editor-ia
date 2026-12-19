@@ -2,7 +2,7 @@
 import re
 from editor import timecode
 
-STYLES = ('verso', 'destaque', 'rodape')
+STYLES = ('verso', 'destaque', 'rodape', 'imagem')
 
 
 def align(rows, phrase, start, end):
@@ -34,6 +34,8 @@ def card(start, end, label, rows, x=135, y=445, size=72, shade=True, style="vers
         y, x = 480, 205
     if style == "rodape":
         y, x, shade = 855, 112, False
+    if style == "imagem":
+        y, x, shade = 330, 110, False
     if y + (len(rows)-1)*size*1.22 + size/2 > 1020:
         raise ValueError("Texto fora da margem inferior. Reduza a fonte ou divida o cartão.")
     result=''
@@ -56,5 +58,6 @@ def card(start, end, label, rows, x=135, y=445, size=72, shade=True, style="vers
             effect = rf'\move({x-65},{top},{x},{top},0,410)'
         else:
             effect = rf'\move({x},{top+24},{x},{top},0,490)'
-        result+=event(at,end,'Titulo',rf'\an4\fs{size}\fad(220,220)'+effect+highlight,line.lstrip('*'))
+        anchor = r'\an7' if style == 'imagem' else r'\an4'
+        result+=event(at,end,'Titulo',anchor+rf'\fs{size}\fad(220,220)'+effect+highlight,line.lstrip('*'))
     return result

@@ -20,6 +20,7 @@ from editor import command, resume
 from fonte import download, extract, official, save_json
 from graficos import align, card
 from montagem_canal import build, export_video, parse, timeline
+from movimento import frames
 
 PAGE = "https://www.sermonaudio.com/sermons/1234"
 LINK = "https://cloud.sermonaudio.com/media/video/high/1234.mp4?download=true"
@@ -82,8 +83,21 @@ class Flow(unittest.TestCase):
         _, titles, _ = parse(self.folder, 6)
         self.assertEqual(titles[0][0][3], [(1,"Our Father"),(2.4,"*in heaven")])
         variants = {card(0, 3, "TEST", [(1, "Word")], style=s)
-                    for s in ('verso','destaque','rodape')}
-        self.assertEqual(len(variants),3)
+                    for s in ('verso','destaque','rodape','imagem')}
+        self.assertEqual(len(variants),4)
+
+    def test_illustrated_card_requires_image(self):
+        (self.folder/'scene.jpg').touch()
+        plan = self.folder/'plano.txt'
+        scene = '> 0 5 Prayer\n@ 1 4 scene.jpg\n'
+        illustrated = '+imagem 1 3.9 60 JOEL BEEKE | auto *Our Father | auto in heaven'
+        plan.write_text(scene + illustrated, encoding='utf8')
+        _, titles, _ = parse(self.folder, 6)
+        self.assertEqual(titles[0][0][3], [(1.0, '*Our Father'), (2.4, 'in heaven')])
+        for invalid in (scene.replace('@ 1 4 scene.jpg\n', ''), scene.replace('@ 1 4', '@ 2 4')):
+            plan.write_text(invalid + illustrated, encoding='utf8')
+            with self.assertRaisesRegex(ValueError, 'única imagem'):
+                parse(self.folder, 6)
 
     def test_catalog_cache(self):
         path = self.folder/'scene.jpg'
@@ -134,8 +148,11 @@ class Flow(unittest.TestCase):
         command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30',
                 '-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','10',
                 '-c:v','libx264','-preset','ultrafast','-c:a','aac',self.folder/'source.mp4')
-        plan = ("> 0.5 4.7 Prayer\n+verso 0.6 4.6 70 MATTHEW 6:9 | auto Our Father | auto *in heaven\n"
-                "> 5 9.1 Response\n+rodape 5.1 7 60 | 5.2 Response\n+destaque 7 9 90 | 7.1 *Faith")
+        command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x480',
+                '-frames:v','1',self.folder/'scene.png')
+        plan = ("> 0.5 4.7 Prayer\n@ 0.6 4.6 scene.png\n"
+                "+imagem 0.6 4.6 70 MATTHEW 6:9 | auto Our Father | auto *in heaven\n"
+                "> 5 9.1 Response\n@ 5.1 7 scene.png\n+rodape 5.1 7 60 | 5.2 Response\n+destaque 7 9 90 | 7.1 *Faith")
         (self.folder/'plano.txt').write_text(plan, encoding='utf8')
         with patch('montagem_canal.score', side_effect=RuntimeError("interrompido")):
             with self.assertRaisesRegex(RuntimeError,'interrompido'):
@@ -157,3 +174,12 @@ class Flow(unittest.TestCase):
         build(self.folder, 'Test-v2', reencode=True)
         state = json.loads((self.folder/'progresso.local.json').read_text(encoding='utf8'))
         self.assertEqual(state['mode'], 'encode')
+
+    @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1', 'Requer NumPy')
+    def test_motion_interpolates_between_pixels(self):
+        import numpy as np
+        gradient = np.broadcast_to(np.arange(64, dtype=np.uint8)[None, :, None] * 4, (36, 64, 3))
+        with patch('movimento.subprocess.check_output', return_value=gradient.tobytes()):
+            values = [int(frame[9, 31, 0]) for frame in frames(Path('scene.png'), 32, 18, 40)]
+        self.assertGreater(values[0], values[-1])
+        self.assertTrue(all(0 <= a-b <= 1 for a,b in zip(values, values[1:])))
