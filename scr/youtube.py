@@ -282,7 +282,13 @@ def schedule(api, channel, playlist, movie, cover, body):
     writable = {k: current[k] for k in ("license", "embeddable", "publicStatsViewable") if k in current}
     writable.update(body["status"], publishAt=state["slot"])
     api.videos().update(part="status", body={"id": video, "status": writable}).execute()
-    verified = video_status(api, channel, video)
+    # O status pode levar alguns segundos para refletir a atualização.
+    for attempt in range(5):
+        verified = video_status(api, channel, video)
+        if verified["privacyStatus"] != "private" or verified.get("publishAt"):
+            break
+        if attempt < 4:
+            clock.sleep(2 ** attempt)
     if (verified["privacyStatus"] != "private" or not verified.get("publishAt")
             or local_time(verified["publishAt"]) != slot):
         raise ValueError("O YouTube não confirmou a programação. Confira o Studio.")

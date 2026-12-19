@@ -3,6 +3,7 @@
 ## Próxima versão
 
 - Render e timeline XML em 1080p para fontes compatíveis de alta resolução, mantendo 720p para fontes de resolução inferior.
+- Confirmação do agendamento com novas consultas por até 15 segundos se a atualização da API ainda não estiver visível, sem repetir o upload ou a alteração de status.
 
 ## 0.3.0 — 2026-12-18
 

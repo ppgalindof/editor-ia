@@ -131,9 +131,18 @@ class YouTube(unittest.TestCase):
         with self.assertRaises(HttpError):
             self.run_schedule([EMPTY, EMPTY, SESSION, ok(id="video"), status(), ({"status": "403"}, "{}")])
         self.assertEqual(yt.read(next(yt.LOCAL.glob("chan-*.json")))["phase"], "private")
-        with self.assertRaisesRegex(ValueError, "não confirmou"):
-            self.run_schedule([status(), ok(), EMPTY, EMPTY, status(), ok(), status()])
+        with patch.object(yt.clock, 'sleep'), self.assertRaisesRegex(ValueError, "não confirmou"):
+            self.run_schedule([status(), ok(), EMPTY, EMPTY, status(), ok(), *[status() for _ in range(5)]])
         self.assertFalse(any("upload/youtube/v3/videos" in r[0] for r in self.http.request_sequence))
+
+    def test_schedule_confirmation_can_be_delayed(self):
+        confirmed = status(publishAt="2026-12-19T21:00:00Z")
+        real_slot = yt.next_slot
+        with patch.object(yt, "next_slot", lambda busy: real_slot(busy, NOW)), patch.object(yt.clock, "sleep"):
+            slot = self.run_schedule([EMPTY, EMPTY, SESSION, ok(id="video"), status(), ok(),
+                                      EMPTY, EMPTY, status(), ok(), status(), confirmed])
+        self.assertEqual(slot.isoformat(), "2026-12-19T18:00:00-03:00")
+        self.assertEqual(yt.read(next(yt.LOCAL.glob("chan-*.json")))["phase"], "confirmed")
 
     def test_wrong_channel(self):
         with self.assertRaisesRegex(ValueError, "canal"):
