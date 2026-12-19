@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Próxima versão
+
+- Render e timeline XML em 1080p para fontes compatíveis de alta resolução, mantendo 720p para fontes de resolução inferior.
+
 ## 0.3.0 — 2026-12-18
 
 - Cinco skills com coordenação do fluxo completo e atalhos para tarefas isoladas.

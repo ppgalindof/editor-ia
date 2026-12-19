@@ -119,6 +119,13 @@ class Flow(unittest.TestCase):
         self.assertEqual(root.findtext('.//sequence/rate/timebase'), '30')
         self.assertEqual(root.findtext('.//sequence/duration'), '599')
         self.assertEqual(root.findall('.//video/track/clipitem')[1].findtext('start'), '300')
+        data.update(width=1920, height=1080)
+        timeline(self.folder, data, 'ntsc-1080')
+        root = ET.parse(self.folder/'ntsc-1080.xml')
+        samples = root.findall('.//samplecharacteristics[width]')
+        self.assertEqual(len(samples), 3)
+        for sample in samples:
+            self.assertEqual((sample.findtext('width'), sample.findtext('height')), ('1920', '1080'))
 
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1', 'Requer NVENC, NumPy e FFmpeg')
     def test_interrupt_and_resume(self):

@@ -120,8 +120,8 @@ def timeline(folder, data, name):
 
     def video_format(parent):
         rate(parent)
-        add(parent,'width',1280)
-        add(parent,'height',720)
+        add(parent,'width',data.get('width',1280))
+        add(parent,'height',data.get('height',720))
         add(parent,'anamorphic','FALSE')
         add(parent,'pixelaspectratio','square')
         add(parent,'fielddominance','none')
@@ -209,6 +209,7 @@ def build(folder, name=None, reencode=False):
     rate = f'{fps.numerator}/{fps.denominator}'
     if video['width']*9 != video['height']*16 or video.get('color_transfer') in ('smpte2084','arib-std-b67'):
         raise ValueError("Adapte o modelo a esta proporção ou faixa dinâmica.")
+    width, height = (1920,1080) if video['height'] >= 1080 else (1280,720)
     cuts, titles, plates = parse(folder, duration, fps)
     total = sum(round((b-a)*fps) for a,b,_ in cuts)
     print(f"{len(cuts)} cortes, {sum(map(len,titles))} cartões, {len(plates)} imagens, {total} quadros ({float(total/fps):.2f}s)")
@@ -255,7 +256,8 @@ def build(folder, name=None, reencode=False):
         save(ass,cards)
 
         inputs=['-ss',f'{first:.6f}','-i',source]
-        crop='crop=trunc(iw*0.975/2)*2:trunc(ih*0.975/2)*2,scale=1280:720:flags=lanczos,' if i%2==0 else 'scale=1280:720:flags=lanczos,'
+        scale=f'scale={width}:{height}:flags=lanczos,'
+        crop='crop=trunc(iw*0.975/2)*2:trunc(ih*0.975/2)*2,'+scale if i%2==0 else scale
         nodes=[f"[0:v]trim=end_frame={count},setpts=N/(({rate})*TB),{crop}format=yuv420p[base]"]
         picture='base'
         for j,(_,a,b,image) in enumerate((p for p in plates if p[0]==i),1):
@@ -263,7 +265,7 @@ def build(folder, name=None, reencode=False):
             length=min(round((b-a)*fps),count-offset)
             inputs+=['-i',folder/image]
             direction='1-' if (i+j)%2==0 else ''
-            motion_filter=f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='1.018+0.065*({direction}on/{length})':x='(iw-iw/zoom)*0.65':y='(ih-ih/zoom)*0.49':d={length}:s=1280x720:fps={rate}"
+            motion_filter=f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='1.018+0.065*({direction}on/{length})':x='(iw-iw/zoom)*0.65':y='(ih-ih/zoom)*0.49':d={length}:s={width}x{height}:fps={rate}"
             nodes.append(f'[{j}:v]{motion_filter},format=yuva420p,fade=in:0:18:alpha=1,fade=out:{length-21}:20:alpha=1,setpts=(N+{offset})/(({rate})*TB)[plate{j}]')
             nodes.append(f'[{picture}][plate{j}]overlay=eof_action=pass[p{j}]')
             picture=f'p{j}'
@@ -304,7 +306,7 @@ def build(folder, name=None, reencode=False):
         tmp = music.with_suffix('.working.wav')
         score(tmp, elapsed)
         tmp.replace(music)
-    data = dict(fps=30 if fps==30 else rate, duration=elapsed, cuts=edit, illustrations=plates, score=music.name)
+    data = dict(fps=30 if fps==30 else rate, width=width, height=height, duration=elapsed, cuts=edit, illustrations=plates, score=music.name)
     save(media/f'{name}.json',json.dumps(data,indent=2))
     save(media/f'{name}.txt',''.join(join_lines))
     save(media/f'{name}.plano.txt',(folder/'plano.txt').read_text(encoding='utf-8-sig'))

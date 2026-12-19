@@ -1,0 +1,79 @@
+> 38.12 64.00 Who is the blessed man?
+@ 39.00 49.92 river.jpg
++destaque 38.5 49.92 88 PSALM 1 | 38.55 Who is the man that is blessed? | 41.18 *Who is the happy man?
++rodape 55.30 63.90 64 DAVID PARKER | 55.60 We want to be blessed of the Lord. | 61.26 *God's people ought to be happy.
+> 6.68 17.90 The way of the blessed
+@ 6.75 17.85 ways.jpg
++verso 7.02 17.87 67 PSALM 1:1 · KJV | 7.06 Blessed is the man | 8.74 that walketh not in the counsel of the ungodly, | 13.02 nor standeth in the way of sinners, | 15.20 *nor sitteth in the seat of the scornful.
+> 107.96 158.55 Abandon the world
++destaque 111.88 122.00 82 01 — ABANDON THE WORLD | 112.42 Blessed is the man | 114.42 *who abandons the world.
+@ 122.1 140.60 ways.jpg
++rodape 122.45 131.70 61 THE WORLD | 122.48 Trying to please the world | 127.87 *will never make us happy in Christ.
++verso 135.80 140.57 78 MATTHEW 6:24 · KJV (EXCERPT) | 138.18 Ye cannot serve God | 139.53 *and mammon.
++destaque 141.25 147.99 77 A DIVIDED HEART | 143.04 Pulled and torn | 145.72 *never a happy person.
++rodape 149.0 158.40 65 CONTENTMENT | 150.08 Be satisfied with who we are. | 153.16 *Be satisfied with what we have.
+> 195.48 211.50 Learn to be content
+@ 197.45 205.50 faith.jpg
++verso 197.71 205.20 71 PHILIPPIANS 4:11–12 · PARAPHRASE | 198.76 I've learned to be content | 200.52 when I have plenty, | 201.92 *and when I am in need.
++rodape 205.55 211.30 65 APPLICATION | 206.20 Learn to be content | 209.58 *with what we have.
+> 552.34 560.78 The seat of the scornful
++destaque 553.35 560.65 78 PSALM 1:1 · APPLICATION | 554.94 You can't enjoy your Christian life | 558.34 *if you are scornful.
+> 581.15 606.48 Draw close to God
++rodape 581.30 587.10 70 APPLICATION | 584.12 *Be a happy Christian.
+@ 588.90 596.60 bible.jpg
++rodape 589.14 596.60 66 THE WORD OF GOD | 589.52 Read the Word of God. | 593.44 *Be a happy Christian.
++destaque 597.0 606.36 86 THE BLESSED MAN | 597.50 Abandon the world. | 599.64 *Draw close to God.
+> 607.36 635.18 Abide in the Word
++destaque 610.96 616.23 84 02 — ABIDE IN THE WORD | 611.32 Abandon the world. | 613.80 *Abide in the Word.
+@ 618.7 626.55 bible.jpg
++verso 618.94 626.62 72 PSALM 1:2 · KJV | 619.06 But his delight is in the law of the LORD; | 622.76 and in his law doth he meditate | 624.38 *day and night.
+@ 629.0 635.04 ways.jpg
++verso 629.21 634.94 68 PSALM 1:6 · KJV | 629.52 For the LORD knoweth the way of the righteous: | 632.34 but the way of the ungodly | 633.14 *shall perish.
+> 636.83 662.55 Love the Word
++destaque 641.05 648.56 82 DELIGHT | 641.24 He loves the Word of God. | 644.56 *He loses himself in it.
++rodape 653.12 662.37 63 A PERSONAL TESTIMONY | 654.52 Stay in the Word of God. | 656.18 *Stay close to God.
+> 677.35 698.10 Peace with others
++rodape 677.54 686.50 66 A CHANGED HEART | 679.48 Less trouble with other people | 683.20 *what others do bothers me less.
++destaque 692.74 697.97 80 DAILY WALK | 693.30 *Stay close to the Lord.
+> 721.32 755.13 More than necessary food
+@ 721.4 731.11 bible.jpg
++verso 721.40 730.83 66 JOB 23:12 · KJV | 721.64 Neither have I gone back | 723.00 from the commandment of his lips; | 725.16 I have esteemed the words of his mouth | 727.30 *more than my necessary food.
+@ 740.0 754.75 fruit.jpg
++destaque 744.80 754.95 78 THE PRECIOUS WORD | 745.98 More important to me, | 750.82 *more precious than my necessary food.
+> 756.76 795.62 First thing every morning
++rodape 759.45 772.05 65 A DAILY HABIT | 761.20 The very first thing I do | 766.50 *I read my Bible.
+@ 773.3 786.9 bible.jpg
++destaque 781.99 787.25 80 PRIORITY | 783.50 The most important part of my day | 785.96 *is my Bible.
++rodape 788.43 795.51 68 DELIGHT | 788.56 I love it. | 791.92 *I cannot do without it.
+> 803.05 817.78 A life shaped by Scripture
++rodape 804.18 807.92 66 THE WORD OF GOD | 804.32 Keeps me happy. | 806.50 *Keeps me motivated.
++rodape 808.85 817.58 62 THE WORD OF GOD | 809.00 Keeps me right with my neighbor. | 814.22 *Keeps me right in my walk with God.
+> 819.22 909.60 Abound in wisdom
++destaque 820.0 835.0 81 03 — ABOUND IN WISDOM | 821.12 Abandon the world. | 823.10 Abide in the Word. | 832.86 *Abound in wisdom.
+@ 838.0 855.2 river.jpg
++verso 839.00 850.36 71 PSALM 1:3 · KJV | 839.20 And he shall be like a tree | 841.96 planted by the rivers of water, | 844.22 that bringeth forth his fruit in his season; | 848.42 *his leaf also shall not wither.
++rodape 850.45 855.1 60 PSALM 1:3 · KJV | 851.38 And whatsoever he doeth | 852.66 *shall prosper.
++destaque 859.2 869.0 86 FIRMLY PLANTED | 862.0 He is firm. He's planted. | 866.56 *He cannot be moved.
+@ 879.9 898.95 river.jpg
++rodape 880.08 885.82 68 THE TREE | 880.08 Just like a tree planted by the waters | 883.70 *I shall not be moved.
++destaque 889.5 903.9 84 ROOTED IN GOD | 890.14 Roots deep into the earth. | 895.25 *Stand there and stay there.
++rodape 904.75 909.53 70 STEADFAST | 907.18 Nobody has to shake you. | 908.52 *Nobody's going to move you.
+> 958.85 967.94 Firmly rooted in Christ
++destaque 960.70 967.85 84 ROOTED IN CHRIST | 961.28 Grow closer to Christ. | 963.62 *Be more firmly rooted.
+> 1042.40 1078.94 Faithful to the Lord
++verso 1045.99 1051.70 84 PSALM 1:3 · KJV | 1047.36 *His leaf also shall not wither.
+@ 1052.0 1068.4 faith.jpg
++rodape 1052.30 1062.70 67 FAITHFULNESS | 1052.44 Faithful to the Lord | 1057.0 *for many, many years.
++destaque 1066.4 1078.7 81 THE JOY OF FAITHFULNESS | 1071.78 Faithful to the Lord. | 1075.08 *I'm not concerned about tomorrow.
+> 1084.96 1145.38 Ready to meet the Lord
+@ 1111.85 1125.95 faith.jpg
++destaque 1113.30 1125.85 78 A FAITHFUL LIFE | 1115.00 Smiles on their faces. | 1121.70 They were blessed. | 1124.94 *They walked with God.
++rodape 1134.4 1140.10 72 HIS MOTHER'S WORDS | 1134.86 Son, don't you worry about me. | 1137.70 *I'm ready anytime He is.
++rodape 1140.89 1145.15 70 A FAITHFUL BELIEVER | 1141.10 *She was a happy Christian.
+> 1273.91 1319.02 A fruitful life
+@ 1275.7 1288.6 fruit.jpg
++destaque 1274.03 1280.00 90 A LIFE IN CHRIST | 1274.18 Faithful. | 1276.70 *Fruitful.
++rodape 1282.95 1293.35 64 THE FRUIT OF THE SPIRIT | 1284.14 When the fruit of the Spirit is evident, | 1290.68 *you'll see a blessed individual.
+@ 1293.5 1304.0 fruit.jpg
++verso 1293.5 1303.75 79 GALATIANS 5:22 · EXCERPT | 1294.34 Love | 1295.52 Joy | 1296.44 Peace | 1297.28 *Longsuffering
++destaque 1304.45 1310.0 82 A BLESSED PERSON | 1304.82 The fruit of the Spirit | 1306.62 *a happy, blessed person.

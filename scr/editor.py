@@ -125,6 +125,8 @@ def validate(file, expected=None):
     if expected:
         flags["plano"] = (int(v.get("nb_frames", -1)) == sum(c["frames"] for c in expected["cuts"])
                           and Fraction(v["avg_frame_rate"]) == Fraction(expected["fps"]))
+        if "width" in expected and "height" in expected:
+            flags["resolução"] = (v.get("width"), v.get("height")) == (expected["width"], expected["height"])
     with file.open("rb") as f:
         while header := f.read(8):
             size, box = int.from_bytes(header[:4]), header[4:]
