@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Próxima versão
+
+- Oferta de Short de até 60 segundos após a programação confirmada de uma pregação principal, com skill de edição vertical e renderização/validação local em 1080×1920.
+
 ## 0.4.0 — 2026-12-19
 
 - Zoom de ilustrações por interpolação subpixel com transição de velocidade suave, preservando 30 ou 29,97 fps.

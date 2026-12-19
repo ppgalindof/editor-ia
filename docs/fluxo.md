@@ -98,6 +98,17 @@ O modelo mantém a taxa de 30 ou 29,97 fps (30000/1001) da fonte e renderiza 108
 
 Para rever um export use `validar exports/Nome-Ingles.mp4`. A prévia reúne até 16 tempos da montagem em `midia/tema/previa.working.jpg`. Confira voz, cortes, gráficos, sincronismo e os [modelos de capa](../thumbnails/README.md). Na produção completa, siga para a [programação no YouTube](youtube.md) após essa revisão. Comandos de renderização isolados terminam na entrega local.
 
+## Short após agendamento
+
+Depois de confirmar a programação do vídeo principal, ofereça um Short de até 60 segundos da mesma edição. Com o aceite, retome o plano, a transcrição e a timeline do vídeo principal para localizar um trecho completo e reconstruir a composição vertical. O Short pode ser criado por recorte de um trecho contínuo do MP4 final ou da gravação original. Os tempos pertencem ao arquivo indicado no comando.
+
+```powershell
+./scr/editor.ps1 tema shorts exports/Nome-Ingles.mp4 15.2 52.8 Nome-Ingles-Short --foco-x 0.5
+./scr/editor.ps1 tema validar-short exports/Nome-Ingles-Short.mp4
+```
+
+O recorte conserva a taxa original compatível e exporta em 1080×1920 com até 60 segundos. Ajuste `--foco-x` e `--foco-y` entre 0 e 1. A opção `--ass` recebe gráficos verticais com tempos relativos ao Short. Para cenas com texto incorporado no vídeo principal ou mudanças de enquadramento, monte de novo a partir dos materiais de origem. Siga [a skill shorts](../skills/shorts/SKILL.md) para a seleção e a revisão visual. Entregue o MP4 localmente após o aceite.
+
 ## Testes
 
 Execute `python -B -m unittest discover -s tests -v` na raiz. Para testar também a interrupção, retomada, cópia e recodificação, defina `$env:EDITOR_INTEGRATION='1'` com NVENC, FFmpeg e NumPy disponíveis. Os testes usam pastas temporárias. A comparação com a edição anterior exige os arquivos locais.

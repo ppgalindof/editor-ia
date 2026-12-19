@@ -6,11 +6,12 @@ Fluxo assistido por IA para transformar pregações cristãs em cortes audiovisu
 
 Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. [AGENTS.md](AGENTS.md) encaminha o pedido para as skills necessárias.
 
-- [`tomoteros`](skills/tomoteros/SKILL.md) — coordenação da edição completa até o agendamento.
+- [`tomoteros`](skills/tomoteros/SKILL.md) — coordenação da edição completa até o agendamento e oferta de Short.
 - [`editar-pregacoes`](skills/editar-pregacoes/SKILL.md) — seleção, montagem e controle de qualidade.
 - [`recursos-visuais`](skills/recursos-visuais/SKILL.md) — imagens licenciadas, versículos e motion graphics.
 - [`thumbnails-tomoteros`](skills/thumbnails-tomoteros/SKILL.md) — capas com retrato do pregador, cenas bíblicas e composições históricas.
 - [`publicar-youtube`](skills/publicar-youtube/SKILL.md) — metadados, consulta da agenda, upload privado, capa e programação.
+- [`shorts`](skills/shorts/SKILL.md) — edição vertical em inglês de até 60 segundos a partir de uma pregação finalizada.
 
 As skills também podem ser instaladas no diretório pessoal de skills do Codex. No Windows, copie cada pasta de `skills/` para `$env:USERPROFILE/.codex/skills/` (ou para `$env:CODEX_HOME/skills/`, se a variável estiver configurada). Ao atualizar uma instalação, confira a versão existente antes de substituir arquivos locais.
 
@@ -23,6 +24,7 @@ As skills também podem ser instaladas no diretório pessoal de skills do Codex.
 5. Gerar thumbnail em inglês, projeto/timeline editável e demais materiais de produção.
 6. Renderizar e validar o MP4 e conferir a capa em `exports/`.
 7. Após a [configuração do canal](docs/youtube.md), o fluxo completo agenda a nova edição para o primeiro dia livre a partir de amanhã, às **18h de Brasília**, inclusive fins de semana. Entregar no chat título, descrição, hashtags, tags e o resultado da programação.
+8. Depois de confirmar o agendamento, perguntar se o usuário quer criar um Short de até 1 minuto da mesma edição. Com o aceite, produzir o Short vertical e entregá-lo localmente. O envio do Short ao YouTube segue o pedido explícito do usuário.
 
 Para revisar antes de enviar, peça uma entrega local. Edições passadas, revisões e renders manuais ficam locais. A automação é acionada por edição concluída e o próprio YouTube cuida da publicação no horário programado.
 

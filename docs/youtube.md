@@ -4,6 +4,8 @@ Após uma edição completa, a skill `tomoteros` chama `publicar-youtube`. A met
 
 O agendamento acontece na entrega de cada nova edição. O YouTube mantém o vídeo privado até a data confirmada e o computador pode ficar desligado. A integração não percorre a pasta de exports para publicar o acervo nem cria uma tarefa diária no Windows.
 
+Depois da confirmação da programação de uma nova edição principal, o agente oferece a criação de um Short de até 60 segundos. Com o aceite, segue a [skill shorts](../skills/shorts/SKILL.md) e entrega o vídeo vertical localmente. O envio do Short é acionado por pedido explícito.
+
 ## Conexão inicial no Windows
 
 1. Entre no [Google Cloud](https://console.cloud.google.com/projectcreate) com a conta que administrará a integração. Crie ou selecione o projeto do canal e ative a [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).

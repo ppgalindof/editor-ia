@@ -111,13 +111,14 @@ def srt(rows):
                      f"{''.join(w[2] for w in row).strip()}\n" for i, row in enumerate(rows, 1))
 
 
-def validate(file, expected=None):
+def validate(file, expected=None, aspect=(16, 9)):
     v, a, duration = probe(file)
+    x, y = aspect
     flags = {
         "H264 High": (v.get("codec_name"), v.get("profile")) == ("h264", "High"),
         "4:2:0": v.get("pix_fmt") == "yuv420p",
         "Rec.709": all(v.get(k) == "bt709" for k in ("color_space", "color_transfer", "color_primaries")),
-        "16:9": v.get("display_aspect_ratio") == "16:9" or v.get("width",0)*9 == v.get("height",1)*16,
+        f"{x}:{y}": v.get("display_aspect_ratio") == f"{x}:{y}" or v.get("width",0)*y == v.get("height",1)*x,
         "AAC LC": (a.get("codec_name"), a.get("profile")) == ("aac", "LC"),
         "estéreo 48 kHz": a.get("sample_rate") == "48000" and a.get("channels") == 2,
         "duração A/V": abs(float(a.get("duration", -1)) - float(v.get("duration", -2))) < .15,
@@ -242,6 +243,15 @@ def main():
     render.add_argument("nome")
     render.add_argument("--recodificar", action="store_true")
     actions.add_parser("validar").add_argument("arquivo", type=Path)
+    short = actions.add_parser("shorts", help="cria um Short vertical local de até 60 segundos")
+    short.add_argument("arquivo", type=Path)
+    short.add_argument("inicio", type=float)
+    short.add_argument("fim", type=float)
+    short.add_argument("nome")
+    short.add_argument("--foco-x", type=float, default=0.5)
+    short.add_argument("--foco-y", type=float, default=0.5)
+    short.add_argument("--ass", type=Path)
+    actions.add_parser("validar-short").add_argument("arquivo", type=Path)
     pr = actions.add_parser("previa")
     pr.add_argument("arquivo", type=Path)
     pr.add_argument("segundos", type=float, nargs="+")
@@ -310,6 +320,12 @@ def main():
         if not edit.exists():
             edit = folder / "edit.json"
         validate(args.arquivo, json.loads(edit.read_text(encoding="utf8")) if edit.exists() else None)
+    elif args.action == "shorts":
+        from shorts import render_short
+        render_short(args.arquivo, args.nome, args.inicio, args.fim, args.foco_x, args.foco_y, args.ass)
+    elif args.action == "validar-short":
+        from shorts import validate_short
+        validate_short(args.arquivo)
     elif args.action == "previa":
         preview(args.arquivo, args.segundos, folder/"previa.working.jpg")
 

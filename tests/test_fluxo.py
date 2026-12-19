@@ -16,11 +16,12 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scr"))
 from acervo import catalog
-from editor import command, resume
+from editor import command, resume, probe
 from fonte import download, extract, official, save_json
 from graficos import align, card
 from montagem_canal import build, export_video, parse, timeline
 from movimento import frames
+from shorts import crop_size, render_short, validate_short
 
 PAGE = "https://www.sermonaudio.com/sermons/1234"
 LINK = "https://cloud.sermonaudio.com/media/video/high/1234.mp4?download=true"
@@ -183,3 +184,34 @@ class Flow(unittest.TestCase):
             values = [int(frame[9, 31, 0]) for frame in frames(Path('scene.png'), 32, 18, 40)]
         self.assertGreater(values[0], values[-1])
         self.assertTrue(all(0 <= a-b <= 1 for a,b in zip(values, values[1:])))
+
+    def test_short_vertical_crop(self):
+        for source in ((640,360), (1920,1080), (1080,1920)):
+            w,h = crop_size(*source)
+            self.assertEqual(w*16,h*9)
+            self.assertLessEqual(w,source[0])
+            self.assertLessEqual(h,source[1])
+            self.assertEqual((w%2,h%2),(0,0))
+        with patch('shorts.probe', return_value=({'width':1080,'height':1920},{},60.01)):
+            with self.assertRaisesRegex(ValueError, 'até 60 segundos'):
+                validate_short(Path('too-long.mp4'))
+
+    @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1', 'Requer NVENC e FFmpeg')
+    def test_short_render(self):
+        source = self.folder/'source.mp4'
+        command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30000/1001',
+                '-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','3',
+                '-c:v','libx264','-preset','ultrafast','-c:a','aac',source)
+        ass = self.folder/'shorts.working.ass'
+        header = (ROOT/'edicao/titulos.ass').read_text(encoding='utf8').split('[Events]')[0]
+        header = header.replace('PlayResX: 1920','PlayResX: 1080').replace('PlayResY: 1080','PlayResY: 1920')
+        ass.write_text(header + '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+                       'Dialogue: 0,0:00:00.20,0:00:01.20,Titulo,,0,0,0,,{\\an5\\pos(540,870)}Faith\n', encoding='utf8')
+        render_short(source,'Test-Short',0.25,2.25,focus_x=0.7,ass=ass)
+        output = Path('exports/Test-Short.mp4')
+        self.assertTrue(output.is_file())
+        video,_,_ = probe(output)
+        self.assertEqual((video['width'],video['height'],video['avg_frame_rate']),(1080,1920,'30000/1001'))
+        validate_short(output)
+        with self.assertRaisesRegex(ValueError, 'já existe'):
+            render_short(source,'Test-Short',0.25,2.25)

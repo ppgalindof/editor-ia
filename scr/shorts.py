@@ -1,0 +1,65 @@
+"""Recorte vertical local de um vídeo Tomoteros."""
+from fractions import Fraction
+import math
+from pathlib import Path
+import re
+
+from editor import command, probe, validate
+
+
+def crop_size(width, height):
+    """Maior recorte inteiro 9:16 compatível com YUV 4:2:0."""
+    factor = 2 * min(width // 18, height // 32)
+    if not factor:
+        raise ValueError('Resolução insuficiente para o recorte vertical.')
+    return 9 * factor, 16 * factor
+
+
+def validate_short(file):
+    _, _, duration = probe(file)
+    if not 0 < duration <= 60:
+        raise ValueError(f'O Short deve ter até 60 segundos ({duration:.3f}s).')
+    validate(file, aspect=(9, 16))
+
+
+def render_short(source, name, start, end, focus_x=0.5, focus_y=0.5, ass=None):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
+        raise ValueError('Nome de exportação inválido.')
+    target = Path('exports') / f'{name}.mp4'
+    if target.exists():
+        raise ValueError('MP4 já existe. Use outro nome para a revisão.')
+    video, audio, duration = probe(source)
+    if not video or not audio or not 0 <= start < end <= duration or end - start > 60:
+        raise ValueError('Selecione um trecho com áudio e vídeo de até 60 segundos dentro da fonte.')
+    if not (0 <= focus_x <= 1 and 0 <= focus_y <= 1):
+        raise ValueError('O foco deve estar entre 0 e 1.')
+    fps = Fraction(video['avg_frame_rate'])
+    if fps not in (Fraction(30), Fraction(30000, 1001)) or Fraction(video['r_frame_rate']) != fps:
+        raise ValueError('Adapte a montagem à taxa de quadros da fonte.')
+    if video.get('color_transfer') in ('smpte2084', 'arib-std-b67'):
+        raise ValueError('Adapte a montagem à faixa dinâmica da fonte.')
+
+    width, height = crop_size(video['width'], video['height'])
+    x = 2 * round((video['width'] - width) * focus_x / 2)
+    y = 2 * round((video['height'] - height) * focus_y / 2)
+    filters = f'crop={width}:{height}:{x}:{y},scale=1080:1920:flags=lanczos,setsar=1'
+    if ass is not None:
+        # O arquivo de gráficos fica na pasta de trabalho, com nome simples.
+        if ass.is_absolute() or not ass.is_file() or not re.fullmatch(r'[\w/.-]+\.ass', ass.as_posix()):
+            raise ValueError('Indique um arquivo ASS existente em caminho relativo, com nome simples.')
+        filters += f',ass={ass.as_posix()}'
+    # Reserva um quadro próximo do limite para que a duração do contêiner,
+    # incluindo a última amostra AAC, continue dentro dos 60 segundos.
+    clip_duration = min(end-start, float((math.floor(60*fps)-1)/fps))
+    target.parent.mkdir(exist_ok=True)
+    temp = target.with_suffix('.working.mp4')
+    command('ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', start, '-i', source,
+            '-t', f'{clip_duration:.6f}', '-vf', filters, '-map', '0:v:0', '-map', '0:a:0',
+            '-c:v', 'h264_nvenc', '-preset', 'hq', '-rc', 'constqp', '-qp', '18',
+            '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-r', f'{fps.numerator}/{fps.denominator}',
+            '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
+            '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k',
+            '-movflags', '+faststart', temp)
+    validate_short(temp)
+    temp.rename(target)
+    print(target)
