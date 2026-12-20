@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Correção da versão 0.5.0-rc1
+
+- O aplicativo Windows inicia o orquestrador pelo Python local, sem depender do PowerShell 7 no PATH do desktop. A capa usa o PowerShell disponível e a publicação usa diretamente o Python isolado do YouTube.
+- Autoteste do executável verifica a inicialização do pipeline e localiza as ferramentas locais.
+
 ## 0.5.0-rc1 — 2026-12-19
 
 - Orquestrador Python com fila persistente, etapas locais, contratos editoriais, acervo SQLite, QA e métricas; interface Windows EditorIA.exe para iniciar por link ou arquivo.

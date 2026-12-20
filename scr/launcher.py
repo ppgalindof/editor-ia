@@ -11,6 +11,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from urllib.parse import urlsplit
+from ambiente import production_environment, powershell, executable
 
 
 ROOT=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1]
@@ -25,7 +26,10 @@ def slug(value):
 
 
 def command(*args):
-    return subprocess.run(['pwsh','-NoProfile','-File',str(ROOT/'scr/pipeline.ps1'),*map(str,args)],cwd=ROOT,
+    python,env=production_environment(ROOT)
+    script=ROOT/'scr/pipeline.py'
+    if not script.is_file(): raise FileNotFoundError(f'Script não encontrado: {script}. Mantenha o aplicativo na raiz do Editor IA.')
+    return subprocess.run([python,'-B',str(script),*map(str,args)],cwd=ROOT,env=env,
                           capture_output=True,text=True,encoding='utf8',errors='replace',
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
 
@@ -78,7 +82,7 @@ class Launcher:
             try:
                 for args in actions:
                     result=command(*args)
-                    self.events.put(('log',result.stdout or result.stderr or 'Comando concluído.'))
+                    self.events.put(('log','\n'.join(filter(None,(result.stdout,result.stderr))) or 'Comando concluído.'))
                     if result.returncode: break
                 self.events.put(('done',identifier))
             except Exception as exc:
@@ -152,8 +156,13 @@ class Launcher:
 
 def main():
     if len(sys.argv)==3 and sys.argv[1]=='--self-test':
-        report={'root':str(ROOT),'pipeline':(ROOT/'scr/pipeline.ps1').is_file(),'tk':tk.Tcl().eval('info patchlevel')}
+        python,env=production_environment(ROOT)
+        help_result=command('--help')
+        report={'root':str(ROOT),'pipeline':help_result.returncode==0,'tk':tk.Tcl().eval('info patchlevel'),
+                'python':python,'powershell':powershell(),
+                'tools':{name:executable(name,env['PATH']) for name in ('ffmpeg','ffprobe','curl','codex')}}
         Path(sys.argv[2]).write_text(json.dumps(report),encoding='utf8')
+        if help_result.returncode: sys.exit(help_result.returncode)
         return
     root=tk.Tk(); Launcher(root); root.mainloop()
 

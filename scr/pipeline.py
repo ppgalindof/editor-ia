@@ -15,6 +15,7 @@ import sys
 import time
 
 from alinhamento import compact, compile_plan, resolve_selection
+from ambiente import powershell
 from catalogo import approved_path, approved_record, search, register
 from editor import probe, transcript, transcribe, preview, validate, command
 from etapa_ia import decide, read_json, Pending
@@ -345,7 +346,7 @@ def run_stage(job,stage,data):
                 # Bind parameters in PowerShell with array syntax from JSON, never shell interpolation.
                 request=job.control/'thumbnail-request.json'
                 save_json(request,dict(choice,image=str(path),output=str(job.cover(data))))
-                command('pwsh','-NoProfile','-File',ROOT/'scr/pipeline-thumbnail.ps1',request)
+                command(powershell(),'-NoProfile','-ExecutionPolicy','Bypass','-File',ROOT/'scr/pipeline-thumbnail.ps1',request)
     elif stage=='shorts':
         made=[]
         if 'shorts' in data['formats']:
@@ -401,7 +402,10 @@ def run_stage(job,stage,data):
                 raise Pending('Confirme os direitos de uso da pregação e dos ativos em direitos.local.json.')
             if read_json(f/'review.local.json')['decision']!='approved':
                 raise Pending('Publicação exige aprovação editorial.')
-            output=command('pwsh','-NoProfile','-File',ROOT/'scr/youtube.ps1','agendar',job.id,data['name'])
+            python=ROOT/'.local/youtube-env/Scripts/python.exe'
+            if not python.is_file():
+                raise Pending('Ambiente do YouTube ausente. Execute ./scr/youtube.ps1 instalar.')
+            output=command(python,'-E','-s','-X','utf8','-B',ROOT/'scr/youtube.py','agendar',job.id,data['name'])
             urls=re.findall(r'https://youtu\.be/[A-Za-z0-9_-]+',output)
             confirmed=re.search(r'Agendamento confirmado: (.+? \(Brasília\))',output)
             if not urls or not confirmed:

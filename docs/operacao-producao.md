@@ -8,6 +8,8 @@ Abra `EditorIA.exe` na raiz do repositório. Informe um link oficial do SermonAu
 
 O executável abre a fila sem exigir terminal. Mostra a etapa atual e o erro ou decisão pendente. Use **Retomar job** após resolver a pendência, **Cancelar** para interromper o processo próprio, **Abrir pendências** para os contratos de decisão e **Abrir mídia** para os insumos. O executável deve permanecer na raiz do projeto, pois aciona os scripts e o ambiente Python local. Se a janela for fechada durante a execução, o worker local pode continuar e o estado fica disponível na próxima abertura.
 
+O aplicativo localiza diretamente o Python do projeto `../transcritor` ou o executável indicado em `EDITOR_PYTHON`. Acrescenta ao ambiente os caminhos locais do FFmpeg e Codex. A geração de capa usa PowerShell 7 quando disponível ou o Windows PowerShell instalado com o sistema. Para identificar uma dependência ausente, o erro indica o nome do executável.
+
 Após um agendamento confirmado, o executável oferece a criação de um Short local. O candidato inicial usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. A revisão do enquadramento permanece necessária, especialmente quando o pregador se desloca, e montagens ilustradas mais complexas seguem a skill `shorts`. Envio do Short exige pedido separado.
 
 Para reconstruir a interface, execute `./scr/build-launcher.ps1`. Requer PyInstaller e Tkinter no Python existente. O binário e os arquivos intermediários de build ficam locais e não entram no Git.

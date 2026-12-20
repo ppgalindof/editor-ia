@@ -13,6 +13,7 @@ from contextlib import chdir
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scr'))
 from alinhamento import words,locate,compact,resolve_selection,compile_plan
+from ambiente import production_environment, powershell
 from catalogo import register,search,approved_path
 from editor import command
 from etapa_ia import validate_schema,read_json,usage_from_events,SCHEMAS
@@ -60,6 +61,18 @@ class PipelineTests(unittest.TestCase):
         path.write_text('\n'.join(json.dumps(x) for x in [{'type':'item.completed'}, {'type':'turn.completed','usage':{'input_tokens':100,'cached_input_tokens':70,'output_tokens':20}}]))
         use=usage_from_events(path)
         self.assertEqual((use['gross'],use['auxiliary'],use['model_responses']),(120,50,None))
+
+    @unittest.skipUnless(os.name=='nt','Ambiente de produção Windows')
+    def test_desktop_environment_without_pwsh_on_path(self):
+        base=self.root/'transcritor'
+        python=base/'.local/Python313/python.exe'
+        python.parent.mkdir(parents=True); python.touch()
+        system=Path(os.environ['SystemRoot'])
+        with patch.dict(os.environ,{'PATH':str(system/'System32'),'EDITOR_PYTHON':''}):
+            resolved,env=production_environment(self.root/'editor-ia')
+            self.assertEqual(Path(resolved),python)
+            self.assertIn(str(base/'.venv/Lib/site-packages'),env['PYTHONPATH'])
+            self.assertEqual(Path(powershell()).name.lower(),'powershell.exe')
 
     def test_queue_duplicate_resume_and_no_publish(self):
         enqueue(self.root,'job','Job',from_id='old')

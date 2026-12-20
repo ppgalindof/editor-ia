@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 
 from fonte import save_json
+from ambiente import executable
 
 SCHEMAS=Path(__file__).resolve().parents[1]/'config/schemas'
 PROMPTS={
@@ -87,7 +88,7 @@ def decide(directory, phase, context, config, images=(), root=None):
         attempt=1+len(list(directory.glob(f'{phase}-*.events.jsonl')))
         working=directory/f'{phase}.working.json'
         if working.exists(): working.replace(directory/f'{phase}-{attempt}.partial.local.json')
-        args=['codex','--ask-for-approval','never','exec','--sandbox','read-only','--skip-git-repo-check',
+        args=[executable('codex'),'--ask-for-approval','never','exec','--sandbox','read-only','--skip-git-repo-check',
               '--ephemeral','--ignore-user-config','--json','--output-schema',str(schema_path),
               '--output-last-message',str(working.resolve()),'-C',str(directory.resolve())]
         model=config.get('model_by_phase',{}).get(phase) or config.get('model')

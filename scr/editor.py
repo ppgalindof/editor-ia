@@ -12,8 +12,11 @@ from tempfile import TemporaryDirectory
 
 
 def command(*args):
-    result = subprocess.run(list(map(str, args)), capture_output=True,
-                            encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(list(map(str, args)), capture_output=True,
+                                encoding="utf-8", errors="replace")
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"Executável não encontrado: {args[0]}. Confira a instalação e o PATH.") from exc
     if result.returncode:
         raise ValueError(result.stderr[-600:] or f"Erro em {args[0]}")
     return result.stdout
