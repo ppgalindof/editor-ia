@@ -5,12 +5,15 @@
   "model_by_phase": {},
   "reasoning_by_phase": {},
   "combine_direction_metadata": true,
+  "render_backend": "resolve_mcp",
+  "resolve_editorial": true,
+  "max_auto_revisions": 1,
   "whisper_model": "base",
   "whisper_cpu": false,
   "stage_timeout_seconds": 3600,
   "editorial_timeout_seconds": 900,
   "max_attempts": 2,
   "max_prompt_chars": 100000,
-  "max_auxiliary_tokens": 90000,
+  "max_auxiliary_tokens": 220000,
   "publish": false
 }

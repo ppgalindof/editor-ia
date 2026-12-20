@@ -1,0 +1,79 @@
+from copy import deepcopy
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
+from fonte import save_json
+from pipeline import Job, config
+from resolve_edit import apply_plan, editorial_render, select_frames
+from etapa_ia import Pending, read_json
+
+
+def example(root):
+    card={'start':10,'end':50,'rows':[{'frame':20,'text':'Faith'}],'style':'imagem','size':60}
+    layout={'project':'fixture','timeline':'Test','source':str(root/'source.mp4'),'width':1280,'height':720,'rate':'30',
+            'cuts':[{'title':'Test','in_frame':0,'out_frame':60,'frames':60,'timeline_frame':0,'cards':[],
+                     'plates':[{'start':5,'end':55,'path':'art.png','cards':[card]}]}],
+            'total_frames':60,'receipt':str(root/'receipt.json'),'output':str(root/'final.mp4'),
+            'output_dir':str(root),'output_name':'final','drt':str(root/'final.drt'),'drp':str(root/'final.drp')}
+    card_edit=dict(x=.1,y=.4,size=62,shade=.7,fade_in=5,fade_out=7)
+    art=dict(focus_x=.3,focus_y=.6,zoom_start=1.02,zoom_end=1.08,width_fraction=.6,fade_in=10,fade_out=8,cards=[card_edit])
+    plan=dict(voice_lufs=-16,music_lufs=-35,end_fade_frames=15,cuts=[dict(camera_zoom=1.04,focus_x=.5,focus_y=.5,cards=[],plates=[art])])
+    return layout,plan
+
+
+class EditorialTimelineTests(unittest.TestCase):
+    def test_complete_plan_is_compiled_without_arbitrary_choices(self):
+        with TemporaryDirectory() as temp:
+            layout,plan=example(Path(temp))
+            edited=apply_plan(layout,plan)
+            cut=edited['cuts'][0]; plate=cut['plates'][0]
+            self.assertEqual(cut['edit']['camera_zoom'],1.04)
+            self.assertEqual(plate['edit']['focus_x'],.3)
+            self.assertEqual(plate['cards'][0]['edit']['size'],62)
+            self.assertNotIn('edit',layout['cuts'][0])
+            self.assertTrue(0<max(select_frames(layout))<2)
+            plan['cuts'][0]['plates']=[]
+            with self.assertRaises(Pending): apply_plan(layout,plan)
+
+    def test_revised_preview_is_approved_before_final_mcp_render(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
+            layout,plan=example(directory); corrected=deepcopy(plan); corrected['cuts'][0]['camera_zoom']=1.08
+            settings={'config':dict(config(),max_auto_revisions=1)}
+            actions=[]
+            def mcp(job,data,directory,path,action):
+                request=read_json(path); actions.append((action,request))
+                Path(request['output']).write_bytes(b'fixture')
+                result={k:request[k] for k in ('project','timeline','output')}
+                result['render_id']='fixture'; save_json(Path(request['receipt']),result)
+                return result
+            decisions=[plan,{'decision':'adjust','issues':['zoom'],'limitations':[],'plan':corrected},
+                       {'decision':'approved','issues':[],'limitations':['frames only'],'plan':corrected}]
+            with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
+                 patch('resolve_edit.dispatch_checked',side_effect=mcp),patch('resolve_worker.wait_render'), \
+                 patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={'duration_seconds':2}):
+                editorial_render(job,settings,layout,directory)
+            self.assertEqual([action for action,_ in actions],['preview','preview','render_approved'])
+            self.assertNotEqual(actions[0][1]['project'],actions[1][1]['project'])
+            self.assertEqual(actions[1][1]['project'],actions[2][1]['project'])
+            self.assertEqual(actions[1][1]['cuts'][0]['edit']['camera_zoom'],1.08)
+            self.assertEqual(read_json(directory/'timeline-approved.local.json')['plan'],corrected)
+
+    def test_preview_rejection_cannot_render_final(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
+            layout,plan=example(directory)
+            decisions=[plan,{'decision':'human_review','issues':['composition'],'limitations':[],'plan':plan}]
+            def draft(job,data,directory,path,action):
+                self.assertEqual(action,'preview'); request=read_json(path)
+                Path(request['output']).write_bytes(b'fixture'); return {}
+            with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
+                 patch('resolve_edit.dispatch_checked',side_effect=draft) as mcp,patch('resolve_worker.wait_render'), \
+                 patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={}):
+                with self.assertRaises(Pending): editorial_render(job,{'config':config()},layout,directory)
+            mcp.assert_called_once()
+            self.assertFalse(Path(layout['receipt']).exists())

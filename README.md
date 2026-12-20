@@ -4,7 +4,7 @@ Fluxo assistido por IA para transformar pregações cristãs em cortes audiovisu
 
 ## Como usar
 
-Abra `EditorIA.exe` na raiz para informar um link do SermonAudio ou arquivo local e iniciar o worker Python. O painel mostra a fila, etapas, cancelamento e retomada. [Operação local](docs/operacao-producao.md) descreve a configuração editorial, permissões, contratos e comandos de terminal.
+Abra `EditorIA.exe` na raiz para informar um link do SermonAudio ou arquivo local e iniciar o worker Python. A versão 0.6.0 usa o Codex como editor da timeline nativa do DaVinci Resolve Studio via MCP. Ele escolhe enquadramento, animação, composição, transições e mixagem por corte, revisa a prévia renderizada e aprova a montagem antes da exportação final local. O painel mostra a fila, correções, tokens, cancelamento e retomada. [Operação local](docs/operacao-producao.md) descreve a configuração editorial, permissões, contratos e comandos de terminal.
 
 Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. [AGENTS.md](AGENTS.md) encaminha o pedido para as skills necessárias.
 

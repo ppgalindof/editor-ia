@@ -145,6 +145,33 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(stage_outputs('source',job,job.read()),before)
         self.assertIn('Preacher — Speaker',metadata(job.folder)['snippet']['description'])
 
+    def test_resolve_backend_dispatches_without_legacy_render(self):
+        enqueue(self.root,'job','Job',from_id='old',settings=dict(config(),render_backend='resolve_mcp'))
+        job=Job(self.root,'job')
+        with patch('resolve_worker.build') as native,patch('pipeline.build') as legacy:
+            run_stage(job,'render',job.read())
+            native.assert_called_once(); legacy.assert_not_called()
+
+    def test_targeted_review_creates_bounded_revision(self):
+        settings=dict(config(),editorial_mode='codex',max_auto_revisions=1)
+        enqueue(self.root,'parent','Parent',from_id='source',settings=settings)
+        enqueue(self.root,'revised','Parent-v2',from_id='parent',settings=settings)
+        parent=Job(self.root,'parent'); revised=Job(self.root,'revised')
+        parent.folder.mkdir(parents=True); revised.folder.mkdir(parents=True)
+        a=parent.read(); a.update(status='blocked',stages={'review':{'status':'blocked'}}); parent.save(a)
+        save_json(parent.folder/'review.local.json',{'decision':'targeted_revision','issues':['fix'],'limitations':[]})
+        b=revised.read(); b['revision_count']=1; revised.save(b)
+        def prepare(job,data):
+            data['revision_job']=revised.id; job.save(data); return revised
+        with patch('revisao.prepare',side_effect=prepare) as correction,patch('pipeline.child',return_value={'status':'done'}),patch('pipeline.stage_outputs',return_value={'media':'hash'}),patch('pipeline.output_files',return_value=[Path('asset')]):
+            result=run(parent,resume=True)
+            self.assertEqual(result['id'],'revised'); self.assertEqual(result['status'],'ready_local')
+            self.assertEqual(parent.read()['revision_job'],'revised'); correction.assert_called_once()
+        from revisao import pending_targeted
+        b=revised.read(); b.update(status='blocked',stages={'review':{'status':'blocked'}}); revised.save(b)
+        save_json(revised.folder/'review.local.json',{'decision':'targeted_revision','issues':['fix'],'limitations':[]})
+        self.assertFalse(pending_targeted(revised,b))
+
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
     def test_full_local_reuse_fixture(self):
         with chdir(self.root):
@@ -156,7 +183,7 @@ class PipelineTests(unittest.TestCase):
             save_json(f/'publicacao.local.json',dict(titulo='Example',descricao='Example',hashtags='#Faith',tags=['faith'],infantil=False,sintetico=False))
             (f/'transcript.jsonl').write_text(json.dumps([[1,1.4,' Faith'],[1.4,1.8,' comes']])+'\n')
             (f/'plano.txt').write_text('> 0.5 4.5 Faith\n')
-            enqueue(self.root,'fixture','Fixture',from_id='old',reuse_name='Old')
+            enqueue(self.root,'fixture','Fixture',from_id='old',reuse_name='Old',settings=dict(config(),render_backend='ffmpeg'))
             job=Job(self.root,'fixture')
             result=run(job)
             self.assertEqual(result['status'],'blocked',result)
@@ -176,7 +203,7 @@ class PipelineTests(unittest.TestCase):
             command('ffmpeg','-v','error','-f','lavfi','-i','color=size=640x480:color=blue','-frames:v','1','art.jpg')
             save_json(Path('credits.json'),dict(title='Fixture',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
             asset=register(self.root,Path('art.jpg'),title='Faith',author='Fixture',source_url='https://example.org',evidence_url='https://example.org',license='Public domain',tags='faith',approved=True)
-            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),formats=('long','shorts'),publish=True)
+            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),formats=('long','shorts'),publish=True,settings=dict(config(),render_backend='ffmpeg'))
             job=Job(self.root,'structured'); job.folder.mkdir(parents=True)
             rows=[[1,1.4,' Faith'],[1.4,1.8,' comes'],[1.8,2.1,' by'],[2.1,2.5,' hearing'],[2.5,3.1,' the'],[3.1,3.5,' Word.']]
             (job.folder/'transcript.jsonl').write_text(json.dumps(rows)+'\n')

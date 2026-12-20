@@ -12,9 +12,14 @@ ACTIVITIES=dict(source='Importando e validando a gravação',transcript='Transcr
                 render='Montando e renderizando o vídeo com FFmpeg',thumbnail='Gerando a capa',
                 shorts='Verificando e processando Shorts solicitados',qa='Verificando vídeo, áudio e prévias',
                 review='Preparando a revisão editorial',publish='Conferindo a entrega e o agendamento')
-PHASES=dict(selection='selection',direction='direction',creative='direction',metadata='metadata',review='review')
+PHASES=dict(selection='selection',direction='direction',creative='direction',metadata='metadata',resolve='render',shorts='shorts',review='review',revision='review')
 PHASE_LABELS={phase:LABELS[stage] for phase,stage in PHASES.items()}
 PHASE_LABELS['creative']='Direção artística e metadados'
+PHASE_LABELS['resolve']='Montagem e render no DaVinci via MCP'
+PHASE_LABELS['revision']='Correção editorial localizada'
+PHASE_LABELS['shorts']='Montagem de Short no DaVinci via MCP'
+PHASE_LABELS['timeline']='Decisões de montagem e Fusion'
+PHASE_LABELS['timeline-review']='Revisão da prévia antes do render final'
 
 
 def number(value):
@@ -43,13 +48,18 @@ def file_created(path):
     return getattr(stat,'st_birthtime',stat.st_ctime)
 
 
-def snapshot(control,state):
+def snapshot(control,state,short_started=None):
     """Reconstruct the stage/CLI history without reading prompts or model output."""
     entries=[]
     stages=state.get('stages',{})
     active_stage=next((stage for stage in STAGES if stages.get(stage,{}).get('status')=='running'),None)
     active_start=timestamp(stages.get(active_stage,{}).get('started_at'))
     running=state.get('status')=='running'
+    if short_started is not None:
+        active_stage='shorts'; active_start=short_started; running=True
+    activities=dict(ACTIVITIES)
+    if state.get('config',{}).get('render_backend')=='resolve_mcp':
+        activities['render']='Preparando ou acompanhando a montagem, prévia e render no Resolve Studio'
     if state.get('created_at'):
         entries.append((timestamp(state['created_at']),'Python local','Produção registrada na fila.'))
     for stage in STAGES:
@@ -60,7 +70,7 @@ def snapshot(control,state):
         for attempt in attempts:
             started=timestamp(attempt.get('started_at'))
             if not started: continue
-            entries.append((started,'Python local',f'{ACTIVITIES[stage]} (tentativa {attempt.get("attempts",1)}).'))
+            entries.append((started,'Python local',f'{activities[stage]} (tentativa {attempt.get("attempts",1)}).'))
             finished=timestamp(attempt.get('finished_at'))
             if not finished or attempt.get('status')=='running': continue
             status=attempt.get('status')
@@ -73,8 +83,13 @@ def snapshot(control,state):
     active_phases=[]
     known=unknown=0
     totals={'input_new':0,'cached_input_tokens':0,'output_tokens':0}
-    for phase,stage in PHASES.items():
-        directory=control/phase
+    directories=[(control/phase,phase,stage) for phase,stage in PHASES.items()]
+    for directory in control.glob('*timeline*'):
+        if directory.is_dir():
+            phase='timeline-review' if 'timeline-review' in directory.name else 'timeline'
+            stage='shorts' if directory.name.startswith('short-') else 'render'
+            directories.append((directory,phase,stage))
+    for directory,phase,stage in directories:
         for events in directory.glob('*.events.jsonl'):
             metrics=events.with_name(events.name.replace('.events.jsonl','.metrics.json'))
             try:
@@ -105,7 +120,7 @@ def snapshot(control,state):
     if active_phases:
         activity=f'Codex — {PHASE_LABELS[active_phases[-1]]} (tokens em apuração)'
     elif running:
-        activity=f'Python local — {ACTIVITIES.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'
+        activity=f'Python local — {activities.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'
     else:
         activity='Aguardando operador' if state.get('status')=='blocked' else 'Nenhuma etapa em execução'
     tokens=totals['input_new']+totals['output_tokens']
@@ -113,4 +128,5 @@ def snapshot(control,state):
              f'{number(totals["cached_input_tokens"])} em cache · {known} chamada(s) com uso registrado')
     if active_phases: summary+=f' · {len(active_phases)} em andamento'
     if unknown: summary+=f' · {unknown} sem uso informado'
+    if state.get('prior_auxiliary_tokens'): summary+=f' · {number(state["prior_auxiliary_tokens"])} tokens da versão anterior'
     return sorted(entries),activity,summary

@@ -1,0 +1,221 @@
+"""Dispatch Resolve editorial workloads through Codex MCP and monitor local renders."""
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import uuid
+
+from ambiente import executable
+from editor import command, probe, validate
+from etapa_ia import usage_from_events, Pending, read_json
+from fonte import save_json
+from montagem_canal import parse, score
+
+
+ROOT=Path(__file__).resolve().parents[1]
+INSTALL=Path(os.environ.get('ProgramFiles',r'C:\Program Files'))/'Blackmagic Design/DaVinci Resolve'
+MODULES=Path(os.environ.get('ProgramData',r'C:\ProgramData'))/'Blackmagic Design/DaVinci Resolve/Support/Developer/Scripting/Modules'
+
+
+def connect():
+    if str(MODULES) not in sys.path: sys.path.insert(0,str(MODULES))
+    os.environ.setdefault('RESOLVE_SCRIPT_LIB',str(INSTALL/'fusionscript.dll'))
+    try:
+        import DaVinciResolveScript as dvr
+        resolve=dvr.scriptapp('Resolve')
+    except (ImportError,OSError) as exc:
+        raise Pending('API local do DaVinci Resolve indisponível.') from exc
+    if not resolve: raise Pending('Abra o DaVinci Resolve Studio e um projeto para permitir a conexão MCP local.')
+    return resolve
+
+
+def manifest(folder,name,output,receipt,project_name):
+    source=folder/'source.mp4'; video,audio,duration=probe(source)
+    fps=Fraction(video['avg_frame_rate'])
+    if fps not in (Fraction(30),Fraction(30000,1001)) or Fraction(video['r_frame_rate'])!=fps or not audio:
+        raise Pending('A montagem Resolve exige fonte com áudio a 30 ou 29,97 fps constantes.')
+    if video['width']*9!=video['height']*16 or video.get('color_transfer') in ('smpte2084','arib-std-b67'):
+        raise Pending('A montagem Resolve exige fonte SDR 16:9.')
+    width,height=(1920,1080) if video['height']>=1080 else (1280,720)
+    cuts,titles,plates=parse(folder,duration,fps)
+    media=folder/'render'; media.mkdir(exist_ok=True)
+    native=[]; qa=[]; position=0
+    for index,(start,end,title) in enumerate(cuts):
+        first,last=round(start*fps),round(end*fps); count=last-first
+        def frame(at): return min(count,max(0,round(at*fps)-first))
+        cards=[{'start':frame(a),'end':frame(b),'label':label,'rows':[{'frame':frame(at),'text':text} for at,text in rows],
+                'size':size,'style':style} for a,b,label,rows,size,style in titles[index]]
+        images=[]
+        for _,a,b,image in (p for p in plates if p[0]==index):
+            path=folder/image
+            stream=json.loads(command('ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',path))['streams'][0]
+            at,stop=frame(a),frame(b)
+            images.append({'start':at,'end':stop,'path':str(path.resolve()),'width':stream['width'],'height':stream['height'],
+                           'cards':[c for c in cards if c['style']=='imagem' and at<=c['start'] and c['end']<=stop],
+                           'reverse':(index+len(images)+1)%2==0})
+        native.append({'title':title,'in_frame':first,'out_frame':last,'frames':count,'timeline_frame':position,
+                       'cards':[c for c in cards if c['style']!='imagem'],'plates':images})
+        qa.append({'title':title,'source_in':start,'source_out':end,'timeline_in':float(position/fps),'frames':count,'media':str(source.resolve())})
+        position+=count
+    length=float(position/fps)
+    music=media/f'resolve-score-{position}-{fps.numerator}-{fps.denominator}.wav'
+    if not music.exists():
+        temp=music.with_suffix('.working.wav'); score(temp,length); temp.replace(music)
+    rate='30' if fps==30 else '29.97'
+    layout={'fps':str(fps),'width':width,'height':height,'duration':length,'cuts':qa,'illustrations':plates,'score':music.name,'backend':'resolve_mcp'}
+    save_json(media/f'{name}.json',layout)
+    return {'project':project_name,'timeline':name,'source':str(source.resolve()),'width':width,'height':height,'rate':rate,
+            'cuts':native,'total_frames':position,'score':str(music.resolve()),'receipt':str(receipt.resolve()),
+            'drt':str((media/f'{name}.drt').resolve()),'drp':str((media/f'{name}.drp').resolve()),
+            'output_dir':str(output.parent.resolve()),'output_name':output.stem,'output':str(output.resolve())}
+
+
+def dispatch(directory,manifest_path,cfg,action='execute'):
+    """Codex invokes a scoped sequence of native timeline operations through MCP."""
+    mcp=INSTALL/'ResolveMCP.exe'
+    if not mcp.is_file(): raise Pending('Servidor MCP do DaVinci Resolve não encontrado.')
+    attempt=1+len(list(directory.glob('resolve-*.events.jsonl')))
+    events=directory/f'resolve-{attempt:02d}.events.jsonl'
+    metrics=directory/f'resolve-{attempt:02d}.metrics.json'
+    data=read_json(manifest_path)
+    steps=[(action,'')]
+    if action=='preview':
+        steps=[('prepare',''),*[('edit_cut',f', {i}') for i in range(len(data['cuts']))],('render_preview','')]
+    scripts=[f'import sys\nsys.path.insert(0,{str(ROOT/"scr")!r})\n'
+             f'from resolve_native import {operation}\nresult={operation}(resolve,{str(manifest_path.resolve())!r}{extra})'
+             for operation,extra in steps]
+    prompt=('Use the local davinci_resolve MCP to carry out the approved editorial timeline operations below. '
+            'Call run_script_unsafe separately with timeout 60 for each script, in order. Stop on an actual error; '
+            'if Resolve is disconnected, first call launch_resolve. Each cut is an independent checkpoint. '
+            'Do not modify scripts, use shell commands, inspect unrelated files, upload or publish. '
+            'Return the real result and do not wait on the render.\n'+
+            '\n\n'.join(f'STEP {i+1}:\n{script}' for i,script in enumerate(scripts)))
+    args=[executable('codex'),'--ask-for-approval','never','exec','--sandbox','read-only','--skip-git-repo-check',
+          '--ephemeral','--ignore-user-config','--json','-C',str(directory.resolve()),
+          '-c','mcp_servers.davinci_resolve.command='+json.dumps(str(mcp)),
+          '-c','mcp_servers.davinci_resolve.enabled_tools=["run_script_unsafe","launch_resolve"]',
+          '-c','mcp_servers.davinci_resolve.tools.run_script_unsafe.approval_mode="approve"',
+          '-c','mcp_servers.davinci_resolve.tools.launch_resolve.approval_mode="approve"','-']
+    with events.open('w',encoding='utf8') as output:
+        try:
+            result=subprocess.run(args,input=prompt,stdout=output,stderr=subprocess.PIPE,encoding='utf8',
+                                  timeout=cfg['editorial_timeout_seconds'],cwd=directory)
+        except subprocess.TimeoutExpired:
+            result=None
+        finally:
+            save_json(metrics,usage_from_events(events))
+    completed=False; called=False; tool_error=None
+    with events.open(encoding='utf8') as stream:
+        for line in stream:
+            try: event=json.loads(line)
+            except json.JSONDecodeError: continue
+            item=event.get('item',{})
+            if item.get('type')=='mcp_tool_call' and item.get('tool')=='run_script_unsafe':
+                called=True
+                if event.get('type')=='item.completed':
+                    if item.get('status')=='completed': completed=True
+                    for content in (item.get('result') or {}).get('content',[]):
+                        try: response=json.loads(content.get('text',''))
+                        except (ValueError,TypeError): continue
+                        if isinstance(response,dict) and response.get('error'):
+                            tool_error=str(response['error']).strip().splitlines()[-1]
+                    if item.get('error'): tool_error=str(item['error'])
+    if called and Path(data['receipt']).is_file(): return
+    if tool_error: raise Pending(f'O MCP do Resolve interrompeu a operação: {tool_error}')
+    if result is None or result.returncode: raise Pending('Codex não concluiu a chamada MCP do Resolve. Consulte os eventos locais.')
+    if not completed: raise Pending('A chamada MCP do Resolve não foi confirmada pelo Codex. Consulte os eventos locais.')
+
+
+def wait_render(job,receipt,progress_path=None):
+    resolve=connect(); pm=resolve.GetProjectManager(); project=pm.GetCurrentProject()
+    if (not project or project.GetName()!=receipt['project']) and not resolve.GetCurrentPage():
+        project=pm.LoadProject(receipt['project'])
+    if not project or project.GetName()!=receipt['project']:
+        raise Pending(f'Abra no Resolve o projeto {receipt["project"]} e retome a produção.')
+    identifier=receipt['render_id']; progress=progress_path or job.folder/'progresso.local.json'
+    while True:
+        status=project.GetRenderJobStatus(identifier)
+        if not status: raise Pending('Job de render não encontrado no Resolve.')
+        save_json(progress,{'name':job.read()['name'],'status':'resolve_render','mode':'resolve_mcp','render_status':status.get('JobStatus'),
+                            'percent':status.get('CompletionPercentage'),'project':receipt['project']})
+        if job.cancel.exists():
+            if project.IsRenderingInProgress(): project.StopRendering()
+            raise Pending('Render do Resolve cancelado pelo operador.')
+        state=str(status.get('JobStatus','')).casefold()
+        if state in ('complete','completed'): return
+        if state in ('failed','cancelled','canceled','error') or not project.IsRenderingInProgress():
+            raise Pending(f'O Resolve interrompeu o render: {status.get("JobStatus")}.')
+        time.sleep(2)
+
+
+def stop_owned(job):
+    try:
+        resolve=connect(); project=resolve.GetProjectManager().GetCurrentProject()
+        if not project or not project.IsRenderingInProgress(): return
+        for receipt in [job.phase('resolve')/'receipt.json',*job.phase('resolve').glob('*.receipt.json'),*job.phase('shorts').glob('*.receipt.json')]:
+            if receipt.is_file():
+                record=read_json(receipt)
+                if project.GetName()==record['project'] and str(project.GetRenderJobStatus(record['render_id']).get('JobStatus','')).casefold()=='rendering':
+                    project.StopRendering(); return
+    except (OSError,ValueError,RuntimeError,AttributeError): pass
+
+
+def build(job,data):
+    folder=job.folder; name=data['name']; media=folder/'render'; media.mkdir(exist_ok=True)
+    target=job.movie(data); target.parent.mkdir(exist_ok=True)
+    temporary=target.with_name(target.stem+'.working.mp4')
+    directory=job.phase('resolve'); directory.mkdir(exist_ok=True)
+    receipt=directory/'receipt.json'
+    if data['config'].get('resolve_editorial') and not receipt.exists():
+        from resolve_edit import editorial_render
+        layout=manifest(folder,name,temporary,receipt,f'Tomoteros-{name[:55]}-{uuid.uuid4().hex[:8]}')
+        editorial_render(job,data,layout,directory)
+    if not receipt.exists():
+        if temporary.exists(): temporary.replace(temporary.with_name(temporary.stem+'-'+uuid.uuid4().hex[:8]+'.partial.mp4'))
+        project_name=f'Tomoteros-{name[:55]}-{uuid.uuid4().hex[:8]}'
+        layout=manifest(folder,name,temporary,receipt,project_name)
+        manifest_path=directory/'manifest.json'; save_json(manifest_path,layout)
+        dispatch(directory,manifest_path,data['config'])
+        if not receipt.exists(): raise Pending('O MCP não confirmou o início do render no Resolve. Consulte os eventos e retome.')
+    record=read_json(receipt)
+    if Path(record['output']).resolve()!=temporary.resolve(): raise Pending('Destino de render Resolve divergente.')
+    wait_render(job,record)
+    if not temporary.is_file(): raise Pending('Resolve informou conclusão, mas o MP4 não foi encontrado.')
+    validate(temporary,read_json(media/f'{name}.json'))
+    temporary.replace(target)
+    save_json(folder/'progresso.local.json',{'name':name,'status':'validado','mode':'resolve_mcp','project':record['project'],
+                                           'size':target.stat().st_size,'mtime':target.stat().st_mtime_ns})
+
+
+def build_short(job,data,name,segment,phrase,output):
+    from shorts import validate_short
+    source=job.folder/'source.mp4'; video,_,_=probe(source); fps=Fraction(video['avg_frame_rate'])
+    start,end=round(segment['start']*fps),round(segment['end']*fps); count=end-start
+    if count<=0 or count>60*fps: raise Pending('Duração de Short inválida.')
+    directory=job.phase('shorts'); directory.mkdir(exist_ok=True)
+    receipt=directory/f'{name}.receipt.json'; temporary=output.with_name(output.stem+'.working.mp4')
+    if not receipt.exists():
+        from pipeline import editorial_budget
+        editorial_budget(job,data['config'])
+        # Render the opening card and portrait crop in Fusion, from the same source.
+        card={'start':0,'end':min(count,round(3*fps)),'label':'','rows':[{'frame':0,'text':phrase}],'size':52,'style':'destaque'}
+        cut={'title':segment['title'],'in_frame':start,'out_frame':end,'frames':count,'timeline_frame':0,
+             'cards':[card],'plates':[],'vertical':True,'source_size':[video['width'],video['height']]}
+        media=job.folder/'render'; media.mkdir(exist_ok=True)
+        layout={'project':f'Tomoteros-Short-{uuid.uuid4().hex[:10]}','timeline':name,'source':str(source.resolve()),
+                'width':1080,'height':1920,'rate':'30' if fps==30 else '29.97','cuts':[cut],'total_frames':count,'vertical':True,
+                'receipt':str(receipt.resolve()),'drt':str((media/f'{name}.drt').resolve()),'drp':str((media/f'{name}.drp').resolve()),
+                'output_dir':str(temporary.parent.resolve()),'output_name':temporary.stem,'output':str(temporary.resolve())}
+        if data['config'].get('resolve_editorial'):
+            from resolve_edit import editorial_render
+            editorial_render(job,data,layout,directory,prefix=f'short-{name.rsplit("-",1)[-1]}-')
+        else:
+            manifest_path=directory/f'{name}.manifest.json'; save_json(manifest_path,layout); dispatch(directory,manifest_path,data['config'])
+        if not receipt.exists(): raise Pending('O MCP não confirmou o início do render do Short.')
+    record=read_json(receipt)
+    if Path(record['output']).resolve()!=temporary.resolve(): raise Pending('Destino do Short divergente.')
+    wait_render(job,record,directory/f'{name}.progress.json')
+    validate_short(temporary); temporary.replace(output)

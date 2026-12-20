@@ -9,7 +9,7 @@ description: Cria um Short vertical em inglês de até 60 segundos de uma prega�
 2. Monte em 9:16, preferencialmente 1080×1920, com o pregador bem enquadrado e sem cortar rosto, gestos importantes ou texto. Adapte as ilustrações e os motion graphics aprovados na skill $recursos-visuais ao enquadramento vertical. Revele as palavras em inglês junto da imagem, usando frases curtas, espaço para leitura e margens para os controles do Shorts. Confira cada mudança de plano. Use legendas corridas se o usuário pedir.
 3. Para trecho contínuo com enquadramento fixo, use os segundos do arquivo escolhido. O comando local permite ajustar o foco de 0 a 1 e aplicar gráficos ASS verticais com tempos relativos ao início do Short.
 
-   Para uma edição principal concluída pelo pipeline, `./scr/pipeline.ps1 derive-short --job <id>` prepara o primeiro candidato válido já selecionado. Confira a prévia e ajuste enquadramento ou ilustração quando necessário.
+   Para uma edição principal concluída pelo pipeline, `./scr/pipeline.ps1 derive-short --job <id>` prepara o primeiro candidato válido já selecionado. Em novos jobs Resolve, o Codex escolhe o foco e a composição vertical, monta pelo MCP e revisa a prévia antes do render final; o Python acompanha e valida. Confira o movimento do pregador e ajuste o enquadramento quando necessário.
 
 ```powershell
 ./scr/editor.ps1 <id> shorts exports/Nome-Ingles.mp4 15.2 52.8 Nome-Ingles-Short --foco-x 0.5

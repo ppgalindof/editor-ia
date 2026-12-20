@@ -52,8 +52,10 @@ def config(overrides=None):
     if result['editorial_mode'] not in ('manual','codex') or any(type(result[k]) is not int or result[k]<=0 for k in
             ('stage_timeout_seconds','editorial_timeout_seconds','max_attempts','max_prompt_chars','max_auxiliary_tokens')):
         raise ValueError('Configuração de pipeline inválida.')
-    if type(result['publish']) is not bool or type(result['whisper_cpu']) is not bool:
+    if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial')):
         raise ValueError('Configuração booleana inválida.')
+    if result['render_backend'] not in ('resolve_mcp','ffmpeg') or type(result['max_auto_revisions']) is not int or not 0<=result['max_auto_revisions']<=2:
+        raise ValueError('Configuração de render ou de revisões inválida.')
     for field in ('model_by_phase','reasoning_by_phase'):
         if not isinstance(result[field],dict) or any(not isinstance(k,str) or not isinstance(v,str) for k,v in result[field].items()):
             raise ValueError('Configuração editorial por fase inválida.')
@@ -96,7 +98,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
             raise ValueError('Reuso de plano exige origem local e nome novo de exportação.')
         if publish:
             raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
-    data={'version':'0.5.0-dev','id':identifier,'name':name,'url':canonical(url) if url else None,
+    data={'version':'0.6.0','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
           'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
@@ -169,9 +171,9 @@ def assets_for(job, data, segments):
     return result
 
 
-def candidate_mosaics(job,candidates):
+def candidate_mosaics(job,candidates,directory=None):
     from tempfile import TemporaryDirectory
-    directory=job.phase('direction'); directory.mkdir(exist_ok=True)
+    directory=directory or job.phase('direction'); directory.mkdir(exist_ok=True)
     identifiers=list(dict.fromkeys(item['id'] for group in candidates.values() for item in group))
     for group in candidates.values():
         for item in group: item['preview_index']=identifiers.index(item['id'])+1
@@ -201,6 +203,10 @@ def output_files(stage,job,data):
            'publish':[f/'publication-result.local.json']}
     if stage=='source' and data.get('credits_deferred'):
         return [f/'source.mp4']
+    if stage=='render' and data['config'].get('render_backend')=='resolve_mcp':
+        result=[job.movie(data),f/'render'/f'{data["name"]}.drt',f/'render'/f'{data["name"]}.drp',f/'render'/f'{data["name"]}.json']
+        if data['config'].get('resolve_editorial'): result.append(job.phase('resolve')/'timeline-approved.local.json')
+        return result
     return paths[stage]
 
 
@@ -210,6 +216,11 @@ def stage_outputs(stage,job,data):
         for item in read_json(job.folder/'shorts-result.local.json'):
             paths.append(job.root/item['path'])
             if item.get('cover'): paths.append(job.root/item['cover'])
+            if data['config'].get('render_backend')=='resolve_mcp':
+                stem=Path(item['path']).stem
+                paths.extend(job.folder/'render'/f'{stem}.{ext}' for ext in ('drp','drt'))
+                if data['config'].get('resolve_editorial'):
+                    paths.append(job.phase('shorts')/f'short-{stem.rsplit("-",1)[-1]}-timeline-approved.local.json')
     if stage=='plan' and (job.folder/'plano.txt').exists():
         for line in (job.folder/'plano.txt').read_text(encoding='utf-8-sig').splitlines():
             if line.startswith('@ '):
@@ -256,7 +267,7 @@ def run_stage(job,stage,data):
         credits=read_json(f/'creditos.json')
         if not video or not audio or duration<=0:
             raise Pending('A gravação não contém vídeo e áudio utilizáveis.')
-        if not data.get('file') and any(not credits.get(k) for k in CREDIT_FIELDS):
+        if not data.get('file') and not data.get('credits_deferred') and any(not credits.get(k) for k in CREDIT_FIELDS):
             raise Pending('Créditos incompletos. Revise os dados oficiais no diretório do job.')
     elif stage=='transcript':
         try:
@@ -339,6 +350,10 @@ def run_stage(job,stage,data):
             if progress.get('status')!='validado' or progress.get('name')!=data['name'] or progress.get('size')!=job.movie(data).stat().st_size:
                 raise Pending('Exportação existente sem checkpoint compatível; preservada.')
             validate(job.movie(data),read_json(f/'render'/f'{data["name"]}.json'))
+        elif cfg.get('render_backend')=='resolve_mcp':
+            from resolve_worker import build as build_resolve
+            if not (job.phase('resolve')/'receipt.json').exists(): editorial_budget(job,cfg)
+            build_resolve(job,data)
         else:
             build(f.relative_to(job.root),data['name'])
     elif stage=='thumbnail':
@@ -375,8 +390,12 @@ def run_stage(job,stage,data):
                 ass=f/f'short-{i:02d}.working.ass'
                 if not output.exists():
                     phrase=anchors[segment['id']]
-                    opening_card(ass,phrase)
-                    render_short(f/'source.mp4',name,segment['start'],segment['end'],ass=ass.relative_to(job.root))
+                    if cfg.get('render_backend')=='resolve_mcp':
+                        from resolve_worker import build_short
+                        build_short(job,data,name,segment,phrase,output)
+                    else:
+                        opening_card(ass,phrase)
+                        render_short(f/'source.mp4',name,segment['start'],segment['end'],ass=ass.relative_to(job.root))
                 validate_short(output)
                 mosaic=f/f'short-{i:02d}.working.jpg'
                 _,_,length=probe(output)
@@ -404,7 +423,7 @@ def run_stage(job,stage,data):
         result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results},cfg,images)
         save_json(f/'review.local.json',result)
         if result['decision']!='approved':
-            raise Pending('Revisão solicitou correção localizada ou avaliação humana.')
+            raise Pending('Revisão solicitou correção localizada.' if result['decision']=='targeted_revision' else 'Revisão requer avaliação humana.')
     elif stage=='publish':
         result={'status':'local','published':False}
         if data['publish']:
@@ -456,9 +475,17 @@ def child(job,stage,timeout,attempt):
         try:
             while proc.poll() is None:
                 if job.cancel.exists():
-                    stop_process(proc); return {'status':'canceled','error':'Cancelado pelo operador.'}
+                    stop_process(proc)
+                    if stage in ('render','shorts') and job.read()['config'].get('render_backend')=='resolve_mcp':
+                        from resolve_worker import stop_owned
+                        stop_owned(job)
+                    return {'status':'canceled','error':'Cancelado pelo operador.'}
                 if time.monotonic()>deadline:
-                    stop_process(proc); return {'status':'retryable_error','error':'Tempo limite da etapa.'}
+                    stop_process(proc)
+                    if stage in ('render','shorts') and job.read()['config'].get('render_backend')=='resolve_mcp':
+                        from resolve_worker import stop_owned
+                        stop_owned(job)
+                    return {'status':'retryable_error','error':'Tempo limite da etapa.'}
                 time.sleep(.5)
         except BaseException:
             stop_process(proc); raise
@@ -474,6 +501,13 @@ def status(job):
 def run(job,dry_run=False,resume=False):
     if dry_run:
         return {'dry_run':True,'job':status(job),'stages':STAGES,'publish':job.read()['publish']}
+    from revisao import pending_targeted, prepare
+    existing=job.read()
+    if existing.get('revision_job'):
+        return run(Job(job.root,existing['revision_job']),resume=True)
+    # Resume an editorial correction without invalidating the previously rendered cut.
+    if resume and pending_targeted(job,existing):
+        return revise(job,prepare)
     with exclusive(job.root):
         data=job.read()
         if data.get('file') and 'credits_deferred' not in data and data['stages'].get('source',{}).get('status')!='done':
@@ -484,8 +518,9 @@ def run(job,dry_run=False,resume=False):
         previous_changed=False
         for stage in STAGES:
             record=data['stages'].setdefault(stage,{})
-            code=stage_version(stage)
-            if record.get('status')=='done' and not previous_changed and record.get('code')==code and record.get('artifacts')==stage_outputs(stage,job,data):
+            code=stage_version(stage,data)
+            legacy_rendered='resolve_editorial' not in data['config'] and data['stages'].get('render',{}).get('status')=='done'
+            if record.get('status')=='done' and not previous_changed and (record.get('code')==code or legacy_rendered) and record.get('artifacts')==stage_outputs(stage,job,data):
                 continue
             if stage=='render' and record.get('status')=='done' and job.movie(data).exists():
                 record.update(status='blocked',error='Dependência da montagem mudou; use um novo job/nome para revisão.')
@@ -524,16 +559,40 @@ def run(job,dry_run=False,resume=False):
                  'editorial':editorial_metrics,'totals':totals if known else None,'cli_invocations':len(editorial_metrics),
                  'model_responses':None,'cost':None}
         save_json(job.control/'metrics.json',metrics)
+    if pending_targeted(job,job.read()):
+        return revise(job,prepare)
     return status(job)
 
 
-def stage_version(stage):
+def revise(job,prepare):
+    with exclusive(job.root):
+        data=job.read()
+        if job.cancel.exists(): return status(job)
+        review=data['stages']['review']
+        data['status']='running'; review['status']='running'; review['started_at']=stamp(); job.save(data)
+        try:
+            child=prepare(job,data)
+        except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+            data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {exc}'); job.save(data)
+            return status(job)
+        data['status']='blocked'; review.update(status='blocked',error=f'Nova versão criada: {child.id}'); job.save(data)
+        if job.cancel.exists():
+            child.cancel.touch(); return status(job)
+    return run(child,resume=True)
+
+
+def stage_version(stage,data=None):
     modules={'source':['fonte.py','fonte_browser.py'],'transcript':['editor.py'],'selection':['alinhamento.py','etapa_ia.py'],
              'direction':['catalogo.py','etapa_ia.py'],'metadata':['youtube.py','etapa_ia.py'],
              'plan':['alinhamento.py','montagem_canal.py'],'render':['montagem_canal.py','graficos.py','movimento.py'],
              'thumbnail':['render-thumbnail.ps1','pipeline-thumbnail.ps1'],'shorts':['shorts.py'],
              'qa':['validacao.py','editor.py'],'review':['etapa_ia.py'],'publish':['youtube.py']}
     files=[ROOT/'scr'/name for name in modules[stage]]
+    if stage in ('render','shorts') and data and data['config'].get('render_backend')=='resolve_mcp':
+        files.extend(ROOT/'scr'/name for name in ('resolve_native.py','resolve_worker.py'))
+        if data['config'].get('resolve_editorial'):
+            files.extend(ROOT/'scr'/name for name in ('resolve_edit.py','etapa_ia.py'))
+            files.extend(ROOT/'config/schemas'/f'{phase}.json' for phase in ('timeline','timeline_review'))
     schema=ROOT/'config/schemas'/f'{stage}.json'
     if schema.exists(): files.append(schema)
     if stage=='direction': files.append(ROOT/'config/schemas/creative.json')

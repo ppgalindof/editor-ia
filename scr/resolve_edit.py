@@ -1,0 +1,164 @@
+"""Editorial timeline contracts, draft review and approval before final delivery."""
+from copy import deepcopy
+from fractions import Fraction
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import uuid
+
+from editor import command, preview, transcript, validate
+from etapa_ia import Pending, decide, read_json, validate_schema, SCHEMAS
+from fonte import save_json
+
+
+def apply_plan(layout,plan):
+    """Transfer the editor's choices to each existing cut, card and illustration."""
+    validate_schema(plan,read_json(SCHEMAS/'timeline.json'))
+    result=deepcopy(layout)
+    result['edit']={key:plan[key] for key in ('voice_lufs','music_lufs','end_fade_frames')}
+    if len(layout['cuts'])!=len(plan['cuts']):
+        raise Pending('O plano editorial deve definir todos os cortes na ordem original.')
+    def apply_cards(cards,choices):
+        if len(cards)!=len(choices): raise Pending('O plano editorial deve definir todos os cartões na ordem original.')
+        for card,choice in zip(cards,choices): card['edit']=choice
+    for cut,choice in zip(result['cuts'],plan['cuts']):
+        cut['edit']={key:choice[key] for key in ('camera_zoom','focus_x','focus_y')}
+        apply_cards(cut['cards'],choice['cards'])
+        if len(cut['plates'])!=len(choice['plates']): raise Pending('O plano editorial deve definir todas as ilustrações.')
+        for plate,art in zip(cut['plates'],choice['plates']):
+            plate['edit']={key:value for key,value in art.items() if key!='cards'}
+            apply_cards(plate['cards'],art['cards'])
+    return result
+
+
+def select_frames(layout,source=False):
+    rate=Fraction(30) if layout['rate']=='30' else Fraction(30000,1001)
+    frames=set()
+    for cut in layout['cuts']:
+        origin=cut['in_frame'] if source else cut['timeline_frame']
+        length=cut['frames']
+        frames.update(origin+min(length-1,round(length*f)) for f in (.08,.5,.92))
+        if not source:
+            for plate in cut['plates']:
+                frames.add(origin+(plate['start']+plate['end'])//2)
+            for card in [*cut['cards'],*(c for plate in cut['plates'] for c in plate['cards'])]:
+                last=max((row['frame'] for row in card['rows']),default=card['start'])
+                frames.add(origin+min(length-1,max(card['start'],(last+card['end'])//2)))
+    return [round(float(frame/rate),3) for frame in sorted(frames)]
+
+
+def mosaics(movie,times,directory,label):
+    paths=[]; samples=[]
+    for index in range(0,len(times),8):
+        batch=times[index:index+8]
+        path=directory/f'{label}-{index//8+1:02d}.jpg'
+        if not path.is_file(): preview(movie,batch,path)
+        paths.append(path); samples.append({'image':path.name,'times_seconds':batch})
+    return paths,samples
+
+
+def plan_evidence(layout,directory):
+    paths,samples=mosaics(layout['source'],select_frames(layout,source=True),directory,'source')
+    artwork=list(dict.fromkeys(plate['path'] for cut in layout['cuts'] for plate in cut['plates']))
+    art_samples=[]
+    for index in range(0,len(artwork),8):
+        batch=artwork[index:index+8]; path=directory/f'art-{index//8+1:02d}.jpg'
+        if not path.is_file():
+            with TemporaryDirectory(dir=directory) as temp:
+                temp=Path(temp)
+                for i,asset in enumerate(batch):
+                    command('ffmpeg','-v','error','-i',asset,'-frames:v','1','-vf','scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2',temp/f'{i:02}.png')
+                command('ffmpeg','-v','error','-i',temp/'%02d.png','-vf',f'tile=4x{(len(batch)+3)//4}', '-frames:v','1','-q:v','2',path)
+        paths.append(path); art_samples.append({'image':path.name,'assets':[Path(asset).name for asset in batch]})
+    cuts=deepcopy(layout['cuts'])
+    folder=Path(layout['source']).parent
+    rows=transcript(folder) if (folder/'transcript.jsonl').exists() else []
+    fps=Fraction(30) if layout['rate']=='30' else Fraction(30000,1001)
+    for cut in cuts:
+        cut['speech']=''.join(word for row in rows for at,_,word in row if cut['in_frame']<=at*fps<cut['out_frame']).strip()
+        for plate in cut['plates']: plate['path']=Path(plate['path']).name
+    context={'canvas':[layout['width'],layout['height']],'fps':layout['rate'],'cuts':cuts,
+             'source_samples':samples,'art_samples':art_samples,'music':bool(layout.get('score'))}
+    return context,paths
+
+
+def ask(job,data,phase,directory,context,images):
+    from pipeline import editorial_budget
+    directory.mkdir(parents=True,exist_ok=True)
+    if data['config']['editorial_mode']=='codex' and not (directory/f'{phase}.json').exists():
+        editorial_budget(job,data['config'])
+    return decide(directory,phase,context,data['config'],images)
+
+
+def dispatch_checked(job,data,directory,manifest_path,action):
+    from pipeline import editorial_budget
+    from resolve_worker import dispatch
+    record=read_json(manifest_path); receipt=Path(record['receipt'])
+    if not receipt.exists():
+        editorial_budget(job,data['config'])
+        dispatch(directory,manifest_path,data['config'],action)
+    if not receipt.is_file(): raise Pending('O MCP não confirmou o render da timeline editorial.')
+    result=read_json(receipt)
+    if any(result.get(k)!=record[k] for k in ('project','timeline','output')):
+        raise Pending('O recibo MCP não corresponde à timeline editorial.')
+    return result
+
+
+def editorial_render(job,data,layout,directory,prefix=''):
+    """Codex chooses a complete look, inspects rendered drafts, then approves delivery."""
+    from resolve_worker import wait_render
+    plan_dir=job.phase(prefix+'timeline'); plan_dir.mkdir(parents=True,exist_ok=True)
+    fingerprint=hashlib.sha256(json.dumps({k:v for k,v in layout.items() if k!='project'},sort_keys=True).encode()).hexdigest()
+    stamp=plan_dir/'input.local.json'
+    if stamp.exists() and read_json(stamp)['fingerprint']!=fingerprint:
+        raise Pending('A entrada da timeline editorial mudou; use um novo job para revisar o plano.')
+    save_json(stamp,{'fingerprint':fingerprint})
+    context,images=plan_evidence(layout,plan_dir)
+    plan=ask(job,data,'timeline',plan_dir,context,images)
+    max_revisions=data['config'].get('max_auto_revisions',1)
+    for version in range(max_revisions+1):
+        draft=apply_plan(layout,plan)
+        stem=f'{prefix}preview-{version+1:02d}'
+        path=directory/f'{stem}.manifest.json'; state=directory/f'{stem}.assembly.json'
+        receipt=directory/f'{stem}.receipt.json'; output=directory/f'{stem}.mp4'
+        if not path.exists() or (not state.exists() and not receipt.exists()):
+            draft.update(project=f'Tomoteros-Draft-{uuid.uuid4().hex[:12]}',receipt=str(receipt.resolve()),
+                         assembly_state=str(state.resolve()),output=str(output.resolve()),output_dir=str(directory.resolve()),output_name=stem,
+                         drt=str((directory/f'{stem}.drt').resolve()),drp=str((directory/f'{stem}.drp').resolve()),
+                         render_width=540 if layout.get('vertical') else 960,render_height=960 if layout.get('vertical') else 540)
+            if output.exists(): raise Pending('Prévia existente sem recibo de montagem; preserve a edição e revise o job.')
+            save_json(path,draft)
+        else:
+            saved=read_json(path)
+            if saved['cuts']!=draft['cuts'] or saved['edit']!=draft['edit']:
+                raise Pending('As decisões de uma prévia existente mudaram; use uma nova versão.')
+            draft=saved
+        record=dispatch_checked(job,data,directory,path,'preview')
+        # A completed file alone is not sufficient while Resolve may still be writing it.
+        report=directory/f'{stem}.validated.json'
+        if not report.exists():
+            wait_render(job,record,directory/f'{stem}.progress.json')
+            fps=Fraction(30) if draft['rate']=='30' else Fraction(30000,1001)
+            expected={'cuts':draft['cuts'],'fps':str(fps),'width':draft['render_width'],'height':draft['render_height']}
+            result=validate(output,expected,aspect=(9,16) if layout.get('vertical') else (16,9))
+            with output.open('rb') as stream: result['sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
+            save_json(report,result)
+        else:
+            with output.open('rb') as stream: checksum=hashlib.file_digest(stream,'sha256').hexdigest()
+            if read_json(report).get('sha256')!=checksum:
+                raise Pending('A prévia validada mudou; preserve a edição e revise o job.')
+        review_dir=job.phase(prefix+f'timeline-review-{version+1:02d}'); review_dir.mkdir(parents=True,exist_ok=True)
+        previews,frames=mosaics(output,select_frames(layout),review_dir,'frame')
+        decision=ask(job,data,'timeline_review',review_dir,{'timeline':context,'plan':plan,'technical':read_json(report),'samples':frames},previews)
+        if decision['decision']=='approved':
+            if decision['plan']!=plan: raise Pending('A aprovação deve confirmar exatamente o plano mostrado na prévia.')
+            final=deepcopy(layout); final.update(project=draft['project'])
+            final_path=directory/f'{prefix}approved.manifest.json'; save_json(final_path,final)
+            save_json(directory/f'{prefix}timeline-approved.local.json',{'preview':str(output),'project':draft['project'],'plan':plan,'review':decision})
+            dispatch_checked(job,data,directory,final_path,'render_approved')
+            return
+        if decision['decision']!='adjust' or version>=max_revisions:
+            raise Pending('A prévia da timeline requer revisão humana. Consulte a decisão editorial e retome.')
+        if decision['plan']==plan: raise Pending('O Codex solicitou ajustes sem alterar o plano de edição.')
+        plan=decision['plan']

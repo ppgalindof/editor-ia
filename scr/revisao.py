@@ -1,0 +1,71 @@
+"""Bounded, local revision of an already rendered production."""
+from fractions import Fraction
+import hashlib
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from alinhamento import compile_plan, resolve_selection
+from catalogo import approved_path, approved_record
+from editor import probe, transcript
+from etapa_ia import Pending, read_json
+from fonte import save_json
+
+
+def pending_targeted(job,data):
+    review=job.folder/'review.local.json'
+    return (data.get('status')=='blocked' and data['stages'].get('review',{}).get('status')=='blocked'
+            and data['config']['editorial_mode']=='codex' and not data.get('reuse_name')
+            and data.get('revision_count',0)<data['config'].get('max_auto_revisions',1)
+            and review.is_file() and read_json(review)['decision']=='targeted_revision')
+
+
+def prepare(job,data):
+    from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config
+    f=job.folder; settings=dict(config(),**data['config']); settings['render_backend']='resolve_mcp'
+    directory=job.phase('revision'); directory.mkdir(exist_ok=True)
+    segments=read_json(f/'resolved.local.json')
+    selection=read_json(f/'editorial.local.json'); direction=read_json(f/'direction.local.json')
+    blocks=read_json(f/'transcript.compact.local.json')
+    selected_blocks=[b for b in blocks if any((s['start']-60)<(int(b['id'][1:])+1)*60 and int(b['id'][1:])*60<s['end']+60 for s in segments)]
+    candidates=assets_for(job,data,segments)
+    existing_ids={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{direction['thumbnail']['asset_id']}
+    known={item['id'] for group in candidates.values() for item in group}
+    for identifier in sorted(existing_ids-known):
+        if identifier:
+            item=approved_record(job.root,identifier)
+            candidates.setdefault('existing',[]).append({k:item[k] for k in ('id','title','author','license','source_url','evidence_url','attribution','restrictions','tags','width','height')})
+    mosaics=candidate_mosaics(job,candidates,directory=directory)
+    context={'review':read_json(f/'review.local.json'),'selection':selection,'direction':direction,
+             'metadata':read_json(f/'publicacao.local.json'),'segments':segments,'blocks':selected_blocks,'candidates':candidates}
+    images=[f/'qa-mosaic.working.jpg',job.cover(data),*mosaics]
+    proposal=editorial(job,'revision',context,settings,images)
+    rows=transcript(f); video,_,duration=probe(f/'source.mp4'); fps=Fraction(video['avg_frame_rate'])
+    corrected=resolve_selection(rows,proposal['selection'],duration)
+    if not corrected or any(not any(old['start']-.5<=s['start']<s['end']<=old['end']+.5 for old in segments) for s in corrected):
+        raise Pending('A correção ultrapassa os trechos originais; exige revisão humana.')
+    if any(b['start']<a['end']-.03 for a,b in zip(corrected,corrected[1:])):
+        raise Pending('A correção proposta contém cortes sobrepostos ou fora de ordem.')
+    selected_ids={item['id'] for group in candidates.values() for item in group}
+    direction=proposal['direction']; thumbnail=direction['thumbnail']
+    used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}
+    if not thumbnail['asset_id'] or not used<=selected_ids or not 1<=len(thumbnail['headline'])<=3:
+        raise Pending('Correção visual não contém uma capa e ativos aprovados.')
+    with TemporaryDirectory(dir=directory) as tmp:
+        compile_plan(Path(tmp),rows,corrected,direction,lambda asset:approved_path(job.root,asset),duration,fps)
+    count=data.get('revision_count',0)+1
+    suffix=hashlib.sha256(job.id.encode()).hexdigest()[:12]
+    identifier=f'revision-{suffix}-{count}'
+    child=Job(job.root,identifier)
+    if not child.state.exists():
+        name=f'{data["name"]}-v{count+1}'
+        enqueue(job.root,identifier,name,from_id=job.id,settings=settings,formats=data['formats'],publish=data['publish'],rights_evidence=data.get('rights_evidence'))
+    child_data=child.read()
+    child_data.update(credits_deferred=bool(data.get('credits_deferred') or data.get('file')),revision_count=count,
+                      revision_parent=job.id,prior_auxiliary_tokens=data.get('prior_auxiliary_tokens',0)+sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json')))
+    child.save(child_data)
+    for phase,decision in [('selection',proposal['selection']),('direction',direction),('metadata',proposal['metadata']),
+                           ('creative',{'direction':direction,'metadata':proposal['metadata']})]:
+        target=child.phase(phase); target.mkdir(exist_ok=True)
+        if not (target/f'{phase}.json').exists(): save_json(target/f'{phase}.json',decision)
+    data['revision_job']=identifier; job.save(data)
+    return child

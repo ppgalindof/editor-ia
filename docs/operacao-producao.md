@@ -1,6 +1,6 @@
-# Operação local do Editor IA v0.5.0
+# Operação local do Editor IA v0.6.0
 
-O Python coordena a fila, as dependências, a transcrição, a compilação do plano, a montagem, os relatórios e o YouTube. O Codex intervém apenas nas decisões editoriais. O worker espera processos e serviços localmente, com logs e checkpoints.
+O Python coordena a fila, dependências, transcrição, alinhamento de tempos, relatórios e YouTube. O Codex decide a montagem e opera o Resolve pelo MCP. O worker espera processos e serviços localmente, com logs e checkpoints.
 
 ## Iniciar pelo executável
 
@@ -12,7 +12,21 @@ O painel de acompanhamento identifica **Python local** durante as operações ex
 
 O aplicativo localiza diretamente o Python do projeto `../transcritor` ou o executável indicado em `EDITOR_PYTHON`. Acrescenta ao ambiente os caminhos locais do FFmpeg e Codex. A geração de capa usa PowerShell 7 quando disponível ou o Windows PowerShell instalado com o sistema. Para identificar uma dependência ausente, o erro indica o nome do executável.
 
-Após um agendamento confirmado, o executável oferece a criação de um Short local. O candidato inicial usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. A revisão do enquadramento permanece necessária, especialmente quando o pregador se desloca, e montagens ilustradas mais complexas seguem a skill `shorts`. Envio do Short exige pedido separado.
+Para novas produções, `render_backend: "resolve_mcp"` e `resolve_editorial: true` são os padrões. Mantenha o DaVinci Resolve Studio instalado, com o servidor `ResolveMCP.exe` e acesso à API local. Se o Resolve estiver no gerenciador de projetos e a API ainda não estiver pronta, abra um projeto vazio e retome. Jobs gravados anteriormente mantêm a configuração original. `render_backend: "ffmpeg"` permite executar as receitas anteriores quando solicitado.
+
+### Controle editorial da timeline
+
+1. O Codex escolhe os trechos, as cenas e os elementos visuais. O Python resolve as âncoras verbais e prepara o manifesto com frames, mídias autorizadas e horários das falas.
+2. A fase `timeline` envia ao Codex os trechos, contatos de frames de origem e arte e detalhes de cada cartão. O contrato define zoom e foco da câmera, crop e escala das ilustrações, animação, largura da composição, posição/tamanho/contraste de texto, fades, níveis de áudio e encerramento. A ordem e a quantidade de elementos devem coincidir com o plano alinhado.
+3. O Codex usa o MCP para criar um projeto Resolve próprio, inserir a timeline e aplicar o plano em composições Fusion por corte, com checkpoint após cada operação. Uma prévia de 960 × 540 (540 × 960 no vertical) é renderizada localmente. O worker aguarda, verifica o MP4 e prepara amostras em pontos do início, meio, fim, ilustrações e textos.
+4. Em `timeline-review-01`, o Codex inspeciona as amostras e a validação técnica da prévia. `adjust` retorna o plano completo corrigido; a montagem é refeita em outro projeto e submetida a uma nova avaliação. `approved` confirma exatamente o plano mostrado. `human_review` ou o limite de `max_auto_revisions` suspende o job para o operador. O limite também se aplica separadamente à revisão editorial da exportação final.
+5. O MCP abre o mesmo projeto e timeline aprovados, salva DRT/DRP e inicia o render H.264 na resolução final. O Python acompanha o Resolve e valida o MP4. A revisão da publicação continua após a exportação.
+
+Os contratos e contatos ficam em `.local/pipeline/jobs/<id>/timeline/` e `timeline-review-*/`. A pasta `resolve/` guarda manifestos, checkpoints de montagem, prévias, recibos e aprovação. Os Shorts usam pastas equivalentes prefixadas por `short-`. As prévias podem exigir renderização adicional, e o Codex participa das decisões e chamadas MCP. O modelo avalia amostras estáticas e métricas do áudio; o fluxo automatizado ainda precisa de conferência de movimento e escuta direta quando necessárias. Evite alterar o projeto Resolve durante a avaliação para que a exportação corresponda à timeline revisada.
+
+Na validação de 0.6.0, a fixture sintética de dois cortes e uma ilustração foi montada pelo Codex CLI via MCP, com retomada a partir do checkpoint do primeiro corte. Uma decisão controlada de aprovação permitiu renderizar o mesmo projeto em 960 × 540 e 1280 × 720. Ambos os MP4 de seis segundos passaram na decodificação integral e nos perfis H.264 High, Rec.709, 30 fps, AAC estéreo e Fast Start. Em testes separados, respostas reais do Codex passaram pelos contratos de plano e revisão de prévia; a revisão retornou `adjust`. A suíte de 45 testes passou nos ambientes de edição e YouTube. A qualidade editorial de uma pregação completa ainda precisa ser medida em produção.
+
+Após um agendamento confirmado, o executável oferece a criação de um Short local. O candidato inicial usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. A montagem nativa passa pela decisão de foco do Codex e revisão da prévia vertical. Reenquadramentos variáveis e montagens ilustradas mais complexas seguem a skill `shorts`. Envio do Short exige pedido separado.
 
 Para reconstruir a interface, execute `./scr/build-launcher.ps1`. Requer PyInstaller e Tkinter no Python existente. O binário e os arquivos intermediários de build ficam locais e não entram no Git.
 
@@ -45,7 +59,9 @@ O estado em `.local/pipeline/jobs/<id>/state.json` é atualizado atomicamente. U
 
 ## Contratos editoriais e pendências
 
-As fases de seleção, direção, metadados e revisão têm schemas versionados em `config/schemas/`. No modo combinado a direção retorna também a proposta de metadados. Os prompts são preparados localmente em `.local/pipeline/jobs/<id>/<fase>/*.prompt.txt`. A CLI usa stdin e schema estruturado, com sandbox de leitura, área de trabalho isolada e sem aprovação automática de comandos. O conteúdo do pacote é tratado como dado. A etapa registra métricas quando os eventos fornecem uso real. Se houver erro da CLI, ambiguidade de âncora ou decisão pendente, preencha o JSON da fase correspondente e retome o job. A leitura compacta integral contém blocos b000, b001 etc. O alinhador resolve âncoras em tempos de gravação; correspondência aproximada é restrita à janela e exige confiança e unicidade. O plano atual continua em `plano.txt`.
+As fases de seleção, direção, metadados e revisão têm schemas versionados em `config/schemas/`. No modo combinado a direção retorna também a proposta de metadados. O Codex recebe apenas as skills necessárias à decisão e o pacote pertinente. Os prompts são preparados localmente em `.local/pipeline/jobs/<id>/<fase>/*.prompt.txt`. A CLI usa stdin e schema estruturado, com sandbox de leitura, área de trabalho isolada e sem aprovação automática de comandos de shell. O conteúdo do pacote é tratado como dado. A etapa registra métricas quando os eventos fornecem uso real. A leitura compacta integral contém blocos b000, b001 etc. O alinhador resolve âncoras em tempos de gravação; correspondência aproximada é restrita à janela e exige confiança e unicidade. O plano atual continua em `plano.txt`.
+
+Uma revisão `targeted_revision` aciona automaticamente até `max_auto_revisions` correções (padrão 1) usando somente o trecho selecionado, a decisão anterior e os problemas identificados. O resultado é uma nova versão, com transcrição reutilizada, contratos corrigidos e nova revisão independente. O app acompanha o job de revisão associado. A versão anterior fica preservada. Uma avaliação humana permanece pendente se a correção não for validada, se o limite de revisões for alcançado ou se a revisão recomendar intervenção humana. As métricas e o limite de tokens permanecem visíveis por job, com o consumo anterior indicado na versão corrigida.
 
 Quando o SermonAudio exigir um navegador, o Python abre o Microsoft Edge em um perfil dedicado e procura os dados e o botão Download da página pública. Se o site pedir verificação, complete-a na janela do Edge. O worker tenta prosseguir por até dois minutos. Em uma instalação nova, configure o navegador auxiliar com `./scr/instalar-navegador.ps1`. Se a página continuar indisponível, ainda é possível usar a captura de `midia/<id>/pagina.local.txt` conforme `docs/fluxo.md`. Se o catálogo não tiver arte adequada, selecione e registre o ativo autorizado e revise a decisão artística. O sistema não infere licença desconhecida.
 

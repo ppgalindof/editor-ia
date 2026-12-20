@@ -1,0 +1,238 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "adjust",
+        "human_review"
+      ]
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "voice_lufs": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": -14
+        },
+        "music_lufs": {
+          "type": "number",
+          "minimum": -42,
+          "maximum": -26
+        },
+        "end_fade_frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "cuts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "camera_zoom": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1.2
+              },
+              "focus_x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "focus_y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "cards": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "minimum": 0.04,
+                      "maximum": 0.78
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0.15,
+                      "maximum": 0.88
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 24,
+                      "maximum": 110
+                    },
+                    "shade": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 0.95
+                    },
+                    "fade_in": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 30
+                    },
+                    "fade_out": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 30
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "size",
+                    "shade",
+                    "fade_in",
+                    "fade_out"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "plates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "focus_x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "focus_y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "zoom_start": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 1.25
+                    },
+                    "zoom_end": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 1.25
+                    },
+                    "width_fraction": {
+                      "type": "number",
+                      "minimum": 0.4,
+                      "maximum": 1
+                    },
+                    "fade_in": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 45
+                    },
+                    "fade_out": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 45
+                    },
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0.04,
+                            "maximum": 0.78
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0.15,
+                            "maximum": 0.88
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": 24,
+                            "maximum": 110
+                          },
+                          "shade": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.95
+                          },
+                          "fade_in": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 30
+                          },
+                          "fade_out": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 30
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "size",
+                          "shade",
+                          "fade_in",
+                          "fade_out"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "focus_x",
+                    "focus_y",
+                    "zoom_start",
+                    "zoom_end",
+                    "width_fraction",
+                    "fade_in",
+                    "fade_out",
+                    "cards"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "camera_zoom",
+              "focus_x",
+              "focus_y",
+              "cards",
+              "plates"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "voice_lufs",
+        "music_lufs",
+        "end_fade_frames",
+        "cuts"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "decision",
+    "issues",
+    "limitations",
+    "plan"
+  ],
+  "additionalProperties": false
+}

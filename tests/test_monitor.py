@@ -48,5 +48,16 @@ class MonitorTests(unittest.TestCase):
             self.assertTrue(any('Aguardando revisão.' in msg for _,_,msg in lines))
             self.assertFalse(any('Detalhe extenso' in msg for _,_,msg in lines))
 
+    def test_derived_short_reports_editorial_preview_instead_of_local_wait(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp); start=datetime.now(timezone.utc).timestamp()-1
+            directory=control/'short-01-timeline-review-01'; directory.mkdir()
+            (directory/'timeline_review-01.events.jsonl').touch()
+            state={'status':'scheduled','stages':{}}
+            _,activity,summary=snapshot(control,state,short_started=start)
+            self.assertIn('Codex',activity)
+            self.assertIn('Revisão da prévia',activity)
+            self.assertIn('1 em andamento',summary)
+
 
 if __name__=='__main__': unittest.main()

@@ -1,7 +1,15 @@
 # Histórico de versões
 
+## 0.6.0 — 2026-12-20
+
+- Plano editorial nativo por corte, cartão e ilustração: Codex decide foco, zoom, composição, tipografia, duração das transições, níveis de voz/trilha e fade final. O worker alinha os tempos e o Resolve aplica as decisões por MCP.
+- Montagem por corte com checkpoints, prévias locais, avaliação editorial das amostras e nova montagem quando o plano precisa de ajuste. O render final parte do projeto efetivamente aprovado, com DRT/DRP editáveis.
+- Contratos `timeline` e `timeline_review`, histórico de chamadas e limite de revisões. O aplicativo 0.6.0 acompanha essas fases também no Short automático. Jobs anteriores mantêm seus checkpoints.
+- O teto auxiliar de exemplo passa a 220 mil tokens por job, considerando as novas chamadas de montagem e revisão. O valor continua configurável.
+
 ## Correção da versão 0.5.0-rc1
 
+- Backend de novas produções com DaVinci Resolve Studio via Codex MCP, projeto/timeline nativos e monitoramento local do render. O worker usa skills pertinentes nas decisões e tenta uma revisão localizada em nova versão antes de solicitar intervenção humana.
 - A geração da thumbnail ajusta o texto secundário à largura disponível e omite contextos longos demais, evitando interromper a fila por uma linha opcional.
 - Painel do aplicativo com histórico resumido em tempo real, identificação de Python local e Codex, duração por etapa e consumo de tokens reportado pela CLI.
 - O MP4 local inicia a edição sem créditos. O aplicativo solicita os dados oficiais somente na etapa de publicação e permite retomar usando a edição já renderizada.
