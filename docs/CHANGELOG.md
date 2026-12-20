@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.6.1 — 2026-12-20
+
+- Corrige bloqueios transitórios do Windows durante a gravação atômica dos checkpoints e créditos. O worker repete a substituição do arquivo, preservando o estado anterior e o temporário se o acesso continuar negado.
+
 ## 0.6.0 — 2026-12-20
 
 - Plano editorial nativo por corte, cartão e ilustração: Codex decide foco, zoom, composição, tipografia, duração das transições, níveis de voz/trilha e fade final. O worker alinha os tempos e o Resolve aplica as decisões por MCP.

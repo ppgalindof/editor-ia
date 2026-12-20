@@ -13,6 +13,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 from urllib.parse import urlsplit
 from ambiente import production_environment, powershell, executable
 from monitor import STAGES, LABELS, STATES, snapshot, brief_error
+from jsonio import save_json
 
 
 ROOT=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1]
@@ -64,7 +65,7 @@ class Launcher:
     def __init__(self,root):
         self.root=root; self.events=queue.Queue(); self.running=False; self.asked=set()
         self.messages={}; self.displayed_log=None; self.short_job=None; self.short_started=None
-        root.title('Tomoteros — Editor IA 0.6.0'); root.geometry('900x740'); root.minsize(790,640)
+        root.title('Tomoteros — Editor IA 0.6.1'); root.geometry('900x740'); root.minsize(790,640)
         frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True); frame.columnconfigure(1,weight=1)
         ttk.Label(frame,text='Produção Tomoteros',font=('Segoe UI',21,'bold')).grid(row=0,column=0,columnspan=3,sticky='w')
         ttk.Label(frame,text='Selecione um vídeo local ou cole o link da pregação no SermonAudio.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
@@ -209,8 +210,7 @@ class Launcher:
         credits=json.loads(path.read_text(encoding='utf-8-sig'))
         dialog=CreditsDialog(self.root,credits)
         if dialog.result is None: return False
-        temp=path.with_suffix('.working.json')
-        temp.write_text(json.dumps(dialog.result,ensure_ascii=False,indent=2),encoding='utf8'); temp.replace(path)
+        save_json(path,dialog.result)
         self.launch(identifier,[['resume','--job',identifier]])
         return True
 
@@ -257,7 +257,7 @@ def main():
     if len(sys.argv)==3 and sys.argv[1]=='--self-test':
         python,env=production_environment(ROOT)
         help_result=command('--help')
-        report={'version':'0.6.0','root':str(ROOT),'pipeline':help_result.returncode==0,'tk':tk.Tcl().eval('info patchlevel'),
+        report={'version':'0.6.1','root':str(ROOT),'pipeline':help_result.returncode==0,'tk':tk.Tcl().eval('info patchlevel'),
                 'python':python,'powershell':powershell(),
                 'tools':{name:executable(name,env['PATH']) for name in ('ffmpeg','ffprobe','curl','codex')}}
         Path(sys.argv[2]).write_text(json.dumps(report),encoding='utf8')

@@ -20,6 +20,7 @@ from catalogo import approved_path, approved_record, search, register
 from editor import probe, transcript, transcribe, preview, validate, command
 from etapa_ia import decide, read_json, Pending
 from fonte import canonical, ingest, save_json
+from jsonio import replace_file
 from montagem_canal import build, parse
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -98,7 +99,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
             raise ValueError('Reuso de plano exige origem local e nome novo de exportação.')
         if publish:
             raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
-    data={'version':'0.6.0','id':identifier,'name':name,'url':canonical(url) if url else None,
+    data={'version':'0.6.1','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
           'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
@@ -140,7 +141,7 @@ def copy(source,target):
         return
     temp=target.with_suffix('.working'+target.suffix)
     shutil.copy2(source,temp)
-    temp.replace(target)
+    replace_file(temp,target)
 
 
 def selected_text(rows, cuts):

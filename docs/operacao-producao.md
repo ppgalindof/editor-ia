@@ -1,4 +1,4 @@
-# Operação local do Editor IA v0.6.0
+# Operação local do Editor IA v0.6.1
 
 O Python coordena a fila, dependências, transcrição, alinhamento de tempos, relatórios e YouTube. O Codex decide a montagem e opera o Resolve pelo MCP. O worker espera processos e serviços localmente, com logs e checkpoints.
 
@@ -55,7 +55,7 @@ Na raiz, use o mesmo ambiente Python do editor. O arquivo `.local/pipeline-confi
 
 `--publish` habilita a etapa do YouTube para um job novo autorizado. Antes de publicar, complete `midia/<job>/creditos.json` com os dados oficiais e confirme `direitos.local.json` com `approved: true` e evidência verificável dos direitos e `review.local.json` com `decision: approved`. A atualização tardia dos créditos de um vídeo local permite retomar a publicação sem repetir a transcrição ou renderização. O publicador valida pacote, preserva upload privado, capa, agenda e reconciliação já existentes. O campo de evidência do executável registra a comprovação fornecida pelo operador. Não utilize jobs de teste ou reuso de uma edição anterior para publicação.
 
-O estado em `.local/pipeline/jobs/<id>/state.json` é atualizado atomicamente. Um lock do worker protege as operações da GPU e o publicador mantém seu lock próprio. Cada etapa persiste hashes de artefatos, versão de código, tempo, tentativas e erros. Um cancelamento preserva checkpoints e encerra a árvore de subprocessos própria. `resume` reutiliza os resultados íntegros. Se um plano já renderizado mudar, use novo ID/nome para preservar o MP4 anterior. O cache de capítulos do renderizador continua válido quando suas entradas e configuração coincidem. O worker em lote percorre jobs na fila ou em retomada, sem invocar o modelo para status.
+O estado em `.local/pipeline/jobs/<id>/state.json` é atualizado atomicamente. No Windows, um leitor ou antivírus pode bloquear temporariamente a substituição; a versão 0.6.1 repete essa operação com uma pequena espera. Se o bloqueio persistir, os arquivos `state.json` e `state.working.json` preservam os checkpoints anterior e candidato. Um lock do worker protege as operações da GPU e o publicador mantém seu lock próprio. Cada etapa persiste hashes de artefatos, versão de código, tempo, tentativas e erros. Um cancelamento preserva checkpoints e encerra a árvore de subprocessos própria. `resume` reutiliza os resultados íntegros. Se um plano já renderizado mudar, use novo ID/nome para preservar o MP4 anterior. O cache de capítulos do renderizador continua válido quando suas entradas e configuração coincidem. O worker em lote percorre jobs na fila ou em retomada, sem invocar o modelo para status.
 
 ## Contratos editoriais e pendências
 

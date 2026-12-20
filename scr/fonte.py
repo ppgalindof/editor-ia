@@ -7,12 +7,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from editor import probe
-
-
-def save_json(path, data):
-    tmp = path.with_suffix('.working.json')
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf8')
-    tmp.replace(path)
+from jsonio import save_json
 
 
 def canonical(url):
