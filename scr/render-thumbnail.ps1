@@ -61,11 +61,18 @@ function Paint-Gradient([int]$x,[int]$width,[int]$alphaStart,[int]$alphaEnd,[sin
 
 function Draw-Context([int]$x,[int]$y,[int]$maxWidth) {
     if ([string]::IsNullOrWhiteSpace($Contexto)) { return }
-    $font = Add-CanvasResource ([Drawing.Font]::new('Bahnschrift',31,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel))
-    $label = $Contexto.ToUpperInvariant()
-    if ($graphics.MeasureString($label,$font).Width -gt $maxWidth) { throw 'Encurte o texto de contexto.' }
-    $brush = Add-CanvasResource ([Drawing.SolidBrush]::new($gold))
-    $graphics.DrawString($label,$font,$brush,$x,$y,$format)
+    $label = ($Contexto.Trim() -replace '\s+', ' ').ToUpperInvariant()
+    for ($size=31; $size -ge 25; $size-=2) {
+        $font = [Drawing.Font]::new('Bahnschrift',$size,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+        if ($graphics.MeasureString($label,$font,3000,$format).Width -le $maxWidth) {
+            $null = Add-CanvasResource $font
+            $brush = Add-CanvasResource ([Drawing.SolidBrush]::new($gold))
+            $graphics.DrawString($label,$font,$brush,$x,$y,$format)
+            return
+        }
+        $font.Dispose()
+    }
+    Write-Verbose 'Contexto opcional longo demais para a capa. Omitido para preservar a leitura da chamada.'
 }
 
 function Draw-Headline([string]$family,[Drawing.FontStyle]$style,[int]$maxSize,[int]$x,[int]$maxWidth,[int]$centerY) {
