@@ -1,0 +1,16 @@
+{
+  "editorial_mode": "manual",
+  "model": "",
+  "model_reasoning_effort": "",
+  "model_by_phase": {},
+  "reasoning_by_phase": {},
+  "combine_direction_metadata": true,
+  "whisper_model": "base",
+  "whisper_cpu": false,
+  "stage_timeout_seconds": 3600,
+  "editorial_timeout_seconds": 900,
+  "max_attempts": 2,
+  "max_prompt_chars": 100000,
+  "max_auxiliary_tokens": 90000,
+  "publish": false
+}

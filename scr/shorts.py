@@ -3,8 +3,29 @@ from fractions import Fraction
 import math
 from pathlib import Path
 import re
+from textwrap import wrap
 
 from editor import command, probe, validate
+
+
+def opening_card(path, phrase):
+    """Animated mobile-safe opening phrase from the original spoken anchor."""
+    clean=' '.join(phrase.split()).replace('{','').replace('}','').replace('\\','')
+    lines=wrap(clean,width=28,break_long_words=False)
+    if not lines or len(lines)>3:
+        raise ValueError('Escolha uma frase de abertura curta para o Short.')
+    text=r'\N'.join(lines)
+    path.write_text('''[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+ScaledBorderAndShadow: yes
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Hook,Georgia,62,&H00DDEBF2,&H00FFFFFF,&H000F0F0F,&H80101010,0,0,0,0,100,100,0,0,1,3,2,8,90,130,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+''' + rf'Dialogue: 0,0:00:00.15,0:00:03.50,Hook,,0,0,0,,{{\an8\move(520,310,520,290,0,350)\fad(200,250)}}{text}'+'\n',encoding='utf8')
 
 
 def crop_size(width, height):

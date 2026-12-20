@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "first_block": {
+            "type": "string"
+          },
+          "last_block": {
+            "type": "string"
+          },
+          "start_anchor": {
+            "type": "string"
+          },
+          "end_anchor": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "first_block",
+          "last_block",
+          "start_anchor",
+          "end_anchor",
+          "purpose",
+          "theme"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "short_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "first_block": {
+            "type": "string"
+          },
+          "last_block": {
+            "type": "string"
+          },
+          "start_anchor": {
+            "type": "string"
+          },
+          "end_anchor": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "first_block",
+          "last_block",
+          "start_anchor",
+          "end_anchor",
+          "purpose",
+          "theme"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "segments",
+    "short_candidates"
+  ],
+  "additionalProperties": false
+}

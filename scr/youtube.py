@@ -207,6 +207,15 @@ def package(key, name):
     return movie, cover, body
 
 
+def publication_approval(folder):
+    rights=read(folder/'direitos.local.json')
+    review=read(folder/'review.local.json')
+    if rights.get('approved') is not True or not str(rights.get('evidence','')).strip():
+        raise ValueError('Confirme a autorização de uso da pregação e dos ativos em direitos.local.json.')
+    if review.get('decision')!='approved':
+        raise ValueError('A edição requer revisão editorial aprovada.')
+
+
 def upload(api, movie, body):
     from googleapiclient.http import MediaFileUpload
     media = MediaFileUpload(str(movie), mimetype="video/mp4", chunksize=8*1024*1024, resumable=True)
@@ -312,6 +321,7 @@ def main():
         if args.action == "prever":
             print(json.dumps(body, ensure_ascii=False, indent=2))
             return
+        publication_approval(ROOT/'midia'/args.pasta)
         from editor import validate
         validate(movie)
     with exclusive():

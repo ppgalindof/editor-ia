@@ -2,6 +2,8 @@
 
 Execute os comandos na raiz do projeto. Para cada pregação escolha um identificador com letras ASCII, números, hífen ou sublinhado. Os exemplos usam `tema`. Guarde a fonte e a transcrição juntas em `midia/tema/`.
 
+Para novas produções, `EditorIA.exe` ou `./scr/pipeline.ps1` coordenam o fluxo de forma persistente, com decisões editoriais delimitadas e trabalho local independente. Consulte [operação de produção](operacao-producao.md). Os comandos abaixo permanecem disponíveis para tarefas isoladas e compatibilidade.
+
 ## Instalação
 
 Use Python 3.11 ou mais recente, curl, FFmpeg e FFprobe. Para a transcrição e a montagem instale `faster-whisper` e `numpy` no ambiente Python. O modelo Whisper `base` precisa estar no cache local ou ser indicado por caminho com `--modelo`. Use `--cpu` na transcrição sem CUDA. A montagem integrada exige uma GPU com NVENC e FFmpeg com libass. O lançador PowerShell usa o ambiente do projeto vizinho `../transcritor` quando disponível. Para outro ambiente defina `$env:EDITOR_PYTHON` com o executável. Com as dependências no PATH, `python scr/editor.py` aceita os mesmos argumentos do lançador.

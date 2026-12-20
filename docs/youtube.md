@@ -29,6 +29,7 @@ O agente usa o mesmo identificador e o mesmo nome-base da montagem. Exemplo com 
 
 - `exports/Nome-Ingles.mp4` e `exports/Nome-Ingles-thumbnail.jpg` com JPEG de 1920×1080 até 2 MiB.
 - `midia/tema/creditos.json` com `preacher`, `church`, `title`, `preached` e `source`. Revise os valores em inglês e explicite uma data inferida. Use a URL pública do sermão.
+- `midia/tema/direitos.local.json` com `approved: true` e `evidence` documentando autorização de uso da gravação e dos ativos, e `review.local.json` com `decision: approved` após a revisão editorial. O publicador exige esses arquivos antes do envio real.
 - `midia/tema/publicacao.local.json` em UTF-8 conforme o exemplo.
 
 ```json

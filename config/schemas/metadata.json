@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "titulo": {
+      "type": "string"
+    },
+    "descricao": {
+      "type": "string"
+    },
+    "hashtags": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "infantil": {
+      "type": "boolean"
+    },
+    "sintetico": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "titulo",
+    "descricao",
+    "hashtags",
+    "tags",
+    "infantil",
+    "sintetico"
+  ],
+  "additionalProperties": false
+}

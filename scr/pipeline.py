@@ -1,0 +1,583 @@
+"""Persistent local production queue. The model is called only at editorial decisions."""
+import argparse
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from fractions import Fraction
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from alinhamento import compact, compile_plan, resolve_selection
+from catalogo import approved_path, approved_record, search, register
+from editor import probe, transcript, transcribe, preview, validate, command
+from etapa_ia import decide, read_json, Pending
+from fonte import canonical, ingest, save_json
+from montagem_canal import build, parse
+
+ROOT=Path(__file__).resolve().parents[1]
+DEFAULT=ROOT/'config/pipeline.example.json'
+STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
+
+
+def stamp(): return datetime.now(UTC).isoformat()
+
+
+def digest(path):
+    with Path(path).open('rb') as handle:
+        return hashlib.file_digest(handle,'sha256').hexdigest()
+
+
+def simple(value):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+',value):
+        raise ValueError('Use identificadores simples (ASCII).')
+    return value
+
+
+def config(overrides=None):
+    result=read_json(DEFAULT)
+    if overrides:
+        extra=read_json(overrides)
+        if extra.keys()-result.keys():
+            raise ValueError('Configuração contém campos desconhecidos.')
+        result.update(extra)
+    if result['editorial_mode'] not in ('manual','codex') or any(type(result[k]) is not int or result[k]<=0 for k in
+            ('stage_timeout_seconds','editorial_timeout_seconds','max_attempts','max_prompt_chars','max_auxiliary_tokens')):
+        raise ValueError('Configuração de pipeline inválida.')
+    if type(result['publish']) is not bool or type(result['whisper_cpu']) is not bool:
+        raise ValueError('Configuração booleana inválida.')
+    for field in ('model_by_phase','reasoning_by_phase'):
+        if not isinstance(result[field],dict) or any(not isinstance(k,str) or not isinstance(v,str) for k,v in result[field].items()):
+            raise ValueError('Configuração editorial por fase inválida.')
+    return result
+
+
+class Job:
+    def __init__(self,root,identifier):
+        self.root=Path(root).resolve()
+        self.id=simple(identifier)
+        self.control=self.root/'.local/pipeline/jobs'/self.id
+        self.state=self.control/'state.json'
+        self.cancel=self.control/'cancel'
+        self.folder=self.root/'midia'/self.id
+
+    def read(self): return read_json(self.state)
+    def save(self,data): save_json(self.state,data)
+    def movie(self,data): return self.root/'exports'/f'{data["name"]}.mp4'
+    def cover(self,data): return self.movie(data).with_name(f'{data["name"]}-thumbnail.jpg')
+    def phase(self,name): return self.control/name
+
+
+def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, settings=None,
+            formats=('long',), publish=False, dry_run=False, file=None, credits=None, rights_evidence=None):
+    job=Job(root,identifier)
+    simple(name)
+    if sum(map(bool,(url,from_id,file)))!=1 or 'long' not in formats or set(formats)-{'long','shorts'}:
+        raise ValueError('Informe URL, arquivo local ou fonte existente, e formatos long ou long,shorts.')
+    if file and not Path(file).is_file():
+        raise ValueError('Arquivo de vídeo não encontrado.')
+    if credits and not Path(credits).is_file():
+        raise ValueError('Arquivo de créditos não encontrado.')
+    if from_id:
+        simple(from_id)
+        if from_id==identifier:
+            raise ValueError('Use outro ID para o novo job; a produção anterior será preservada.')
+    if reuse_name:
+        simple(reuse_name)
+        if not from_id or reuse_name==name:
+            raise ValueError('Reuso de plano exige origem local e nome novo de exportação.')
+        if publish:
+            raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
+    data={'version':'0.5.0-dev','id':identifier,'name':name,'url':canonical(url) if url else None,
+          'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
+          'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
+          'publish':bool(publish),'created_at':stamp(),'status':'queued','stages':{}}
+    if dry_run:
+        return data
+    if job.folder.exists() or job.movie(data).exists() or job.cover(data).exists():
+        raise ValueError('ID ou nome já utilizado; preserve a produção existente.')
+    if any(read_json(path).get('name')==name for path in job.control.parent.glob('*/state.json')):
+        raise ValueError('Nome já reservado por outro job.')
+    job.control.mkdir(parents=True,exist_ok=False)
+    job.save(data)
+    return data
+
+
+@contextmanager
+def exclusive(root):
+    path=Path(root)/'.local/pipeline/worker.lock'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('a+b') as lock:
+        try:
+            if os.name=='nt':
+                import msvcrt
+                lock.seek(0); msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError('Outro worker local está executando.') from exc
+        yield
+
+
+def copy(source,target):
+    if not source.is_file():
+        raise Pending(f'Arquivo de origem ausente: {source.name}')
+    if target.exists():
+        if digest(source)!=digest(target):
+            raise Pending(f'Arquivo local diferente, preservado: {target.name}')
+        return
+    temp=target.with_suffix('.working'+target.suffix)
+    shutil.copy2(source,temp)
+    temp.replace(target)
+
+
+def selected_text(rows, cuts):
+    return [{'start':a,'end':b,'title':title,'text':''.join(word for row in rows for at,_,word in row if a<=at<b).strip()}
+            for a,b,title in cuts]
+
+
+def editorial_budget(job,cfg):
+    spent=sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json'))
+    if spent>=cfg['max_auxiliary_tokens']:
+        raise Pending('Orçamento editorial auxiliar atingido; forneça decisão manual ou revise a configuração.')
+
+
+def editorial(job,phase,context,cfg,images=()):
+    if cfg['editorial_mode']=='codex' and not (job.phase(phase)/f'{phase}.json').exists():
+        editorial_budget(job,cfg)
+    return decide(job.phase(phase),phase,context,cfg,images,job.root)
+
+
+def assets_for(job, data, segments):
+    selected=read_json(job.folder/'editorial.local.json')
+    by_id={s['id']:s for s in selected['segments']}
+    result={}
+    for segment in segments:
+        theme=by_id[segment['id']]['theme']
+        candidates=search(job.root,theme,5)
+        result[segment['id']]=[{k:c[k] for k in ('id','title','author','license','source_url','evidence_url','attribution','restrictions','tags','width','height')} for c in candidates]
+    return result
+
+
+def candidate_mosaics(job,candidates):
+    from tempfile import TemporaryDirectory
+    directory=job.phase('direction'); directory.mkdir(exist_ok=True)
+    identifiers=list(dict.fromkeys(item['id'] for group in candidates.values() for item in group))
+    for group in candidates.values():
+        for item in group: item['preview_index']=identifiers.index(item['id'])+1
+    mosaics=[]
+    for start in range(0,len(identifiers),16):
+        chunk=identifiers[start:start+16]
+        with TemporaryDirectory(dir=directory) as temp:
+            path=Path(temp)
+            for index,identifier in enumerate(chunk):
+                command('ffmpeg','-v','error','-i',approved_path(job.root,identifier),'-vf',
+                        'scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2',
+                        '-frames:v','1',path/f'{index:02d}.png')
+            output=directory/f'candidates-{start//16+1:02d}.jpg'
+            command('ffmpeg','-v','error','-y','-i',path/'%02d.png','-vf',f'tile=4x{(len(chunk)+3)//4}',
+                    '-frames:v','1','-q:v','3',output)
+            mosaics.append(output)
+    return mosaics
+
+
+def output_files(stage,job,data):
+    f=job.folder
+    paths={'source':[f/'source.mp4',f/'creditos.json'], 'transcript':[f/'transcript.jsonl',f/'transcript.compact.local.json'],
+           'selection':[f/'resolved.local.json'], 'direction':[f/'direction.local.json'],
+           'metadata':[f/'publicacao.local.json'], 'plan':[f/'plano.txt'], 'render':[job.movie(data),f/'render'/f'{data["name"]}.xml'],
+           'thumbnail':[job.cover(data)],'shorts':[f/'shorts-result.local.json'],
+           'qa':[f/'validacao.local.json',f/'qa-mosaic.working.jpg'], 'review':[f/'review.local.json'],
+           'publish':[f/'publication-result.local.json']}
+    return paths[stage]
+
+
+def stage_outputs(stage,job,data):
+    paths=output_files(stage,job,data)
+    if stage=='shorts' and (job.folder/'shorts-result.local.json').exists():
+        for item in read_json(job.folder/'shorts-result.local.json'):
+            paths.append(job.root/item['path'])
+            if item.get('cover'): paths.append(job.root/item['cover'])
+    if stage=='plan' and (job.folder/'plano.txt').exists():
+        for line in (job.folder/'plano.txt').read_text(encoding='utf-8-sig').splitlines():
+            if line.startswith('@ '):
+                paths.append(job.folder/line.split(maxsplit=3)[3])
+    if stage=='selection' and (job.folder/'editorial.local.json').exists():
+        paths.append(job.folder/'editorial.local.json')
+    if stage=='direction' and (job.folder/'metadata-proposal.local.json').exists():
+        paths.append(job.folder/'metadata-proposal.local.json')
+    return {str(path.relative_to(job.root)).replace('\\','/'):digest(path) for path in paths if path.is_file()}
+
+
+def run_stage(job,stage,data):
+    f=job.folder; cfg=data['config']; f.mkdir(parents=True,exist_ok=True)
+    original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
+    reuse=data.get('reuse_name')
+    if stage=='source':
+        if original:
+            for name in ('source.mp4','creditos.json'):
+                copy(original/name,f/name)
+            # The original transcription may be shared only with the identical source.
+            if (original/'transcript.jsonl').exists():
+                record=original/'transcript.local.json'
+                if record.exists() and read_json(record).get('source') != [(original/'source.mp4').stat().st_size,(original/'source.mp4').stat().st_mtime_ns]:
+                    raise Pending('A transcrição da origem não corresponde à gravação.')
+                if not record.exists() or read_json(record).get('model')==cfg['whisper_model']:
+                    copy(original/'transcript.jsonl',f/'transcript.jsonl')
+                    saved=read_json(record) if record.exists() else {}
+                    local_source=f/'source.mp4'
+                    saved.update(source=[local_source.stat().st_size,local_source.stat().st_mtime_ns],
+                                 source_sha256=digest(local_source),model=cfg['whisper_model'],reused_from=data['from_id'])
+                    save_json(f/'transcript.local.json',saved)
+        elif data.get('file'):
+            copy(Path(data['file']),f/'source.mp4')
+            if data.get('credits_file'):
+                copy(Path(data['credits_file']),f/'creditos.json')
+            elif not (f/'creditos.json').exists():
+                save_json(f/'creditos.json',{'title':'','preacher':'','church':'','preached':'','source':''})
+        else:
+            ingest(f,data['url'])
+        if data.get('rights_evidence') and not (f/'direitos.local.json').exists():
+            save_json(f/'direitos.local.json',{'approved':True,'evidence':data['rights_evidence']})
+        video,audio,duration=probe(f/'source.mp4')
+        credits=read_json(f/'creditos.json')
+        if not video or not audio or duration<=0 or any(not credits.get(k) for k in ('title','preacher','church','preached','source')):
+            raise Pending('Fonte ou créditos incompletos. Revise os dados oficiais no diretório do job.')
+    elif stage=='transcript':
+        try:
+            transcribe(f,cfg['whisper_model'],cfg['whisper_cpu'])
+        except RuntimeError as exc:
+            if cfg['whisper_cpu'] or not re.search(r'cuda|cudnn|cublas|out of memory',str(exc),re.I):
+                raise
+            print('CUDA indisponível; transcrição local retomada em CPU.')
+            transcribe(f,cfg['whisper_model'],True)
+        rows=transcript(f)
+        if not rows or any(not row or any(a<0 or b<a for a,b,_ in row) for row in rows):
+            raise Pending('Transcrição inválida.')
+        save_json(f/'transcript.compact.local.json',compact(rows))
+    elif stage=='selection':
+        rows=transcript(f); v,_,duration=probe(f/'source.mp4')
+        if reuse:
+            copy(original/'plano.txt',f/'plano.txt')
+            for line in (f/'plano.txt').read_text(encoding='utf-8-sig').splitlines():
+                if line.startswith('@ '):
+                    asset=line.split(maxsplit=3)[3]; copy(original/asset,f/asset)
+            cuts,_,_=parse(f,duration,Fraction(v['avg_frame_rate']))
+            segments=[dict(s,id=f'clip-{i+1:02d}') for i,s in enumerate(selected_text(rows,cuts))]
+            save_json(f/'resolved.local.json',segments)
+        else:
+            result=editorial(job,'selection',{'credits':read_json(f/'creditos.json'),'blocks':read_json(f/'transcript.compact.local.json')},cfg)
+            segments=resolve_selection(rows,result,duration)
+            if not segments:
+                raise Pending('Seleção editorial vazia.')
+            save_json(f/'editorial.local.json',result)
+            save_json(f/'resolved.local.json',segments)
+    elif stage=='direction':
+        if reuse:
+            save_json(f/'direction.local.json',{'reuse':reuse})
+        else:
+            segments=read_json(f/'resolved.local.json')
+            candidates=assets_for(job,data,segments)
+            images=candidate_mosaics(job,candidates)
+            context={'credits':read_json(f/'creditos.json'),'segments':segments,'candidates':candidates,
+                     'preview_order':'four columns, row-major; preview_index starts at 1'}
+            if cfg['editorial_mode']=='codex' and cfg.get('combine_direction_metadata',True):
+                creative=editorial(job,'creative',context,cfg,images)
+                result=creative['direction']
+                save_json(f/'metadata-proposal.local.json',creative['metadata'])
+            else:
+                result=editorial(job,'direction',context,cfg,images)
+            chosen=[s['asset_id'] for s in result['scenes'] if s['asset_id']]+[result['thumbnail']['asset_id']]
+            if not chosen[-1]:
+                raise Pending('Falta candidato de capa aprovado. Cadastre arte ou frame real e revise a direção.')
+            for asset in chosen:
+                approved_path(job.root,asset)
+            save_json(f/'direction.local.json',result)
+    elif stage=='metadata':
+        if reuse:
+            copy(original/'publicacao.local.json',f/'publicacao.local.json')
+        else:
+            direction=read_json(f/'direction.local.json')
+            selected=list(dict.fromkeys([s['asset_id'] for s in direction['scenes'] if s['asset_id']]+[direction['thumbnail']['asset_id']]))
+            candidates=[approved_record(job.root,asset) for asset in selected]
+            evidence=[{k:c[k] for k in ('id','title','author','license','source_url','evidence_url','attribution','restrictions')} for c in candidates]
+            proposal=f/'metadata-proposal.local.json'
+            result=read_json(proposal) if proposal.exists() else editorial(job,'metadata',{'credits':read_json(f/'creditos.json'),'segments':read_json(f/'resolved.local.json'),
+                         'direction':direction,'asset_evidence':evidence},cfg)
+            for item in evidence:
+                credit=item['attribution'] or f'{item["author"]}, {item["title"]} ({item["license"]}) — {item["source_url"]}'
+                if credit not in result['descricao']:
+                    result['descricao']+='\n'+credit
+            save_json(f/'publicacao.local.json',result)
+        from youtube import metadata
+        metadata(f)
+    elif stage=='plan':
+        v,_,duration=probe(f/'source.mp4')
+        fps=Fraction(v['avg_frame_rate'])
+        if not reuse:
+            compile_plan(f,transcript(f),read_json(f/'resolved.local.json'),read_json(f/'direction.local.json'),
+                         lambda asset:approved_path(job.root,asset,job.id),duration,fps)
+        parse(f,duration,fps)
+    elif stage=='render':
+        if job.movie(data).exists():
+            progress=read_json(f/'progresso.local.json')
+            if progress.get('status')!='validado' or progress.get('name')!=data['name'] or progress.get('size')!=job.movie(data).stat().st_size:
+                raise Pending('Exportação existente sem checkpoint compatível; preservada.')
+            validate(job.movie(data),read_json(f/'render'/f'{data["name"]}.json'))
+        else:
+            build(f.relative_to(job.root),data['name'])
+    elif stage=='thumbnail':
+        if reuse:
+            copy(job.root/'exports'/f'{reuse}-thumbnail.jpg',job.cover(data))
+        else:
+            choice=read_json(f/'direction.local.json')['thumbnail']
+            path=approved_path(job.root,choice['asset_id'],job.id)
+            if not 1<=len(choice['headline'])<=3:
+                raise Pending('Capa deve ter de uma a três linhas.')
+            if not job.cover(data).exists():
+                # Bind parameters in PowerShell with array syntax from JSON, never shell interpolation.
+                request=job.control/'thumbnail-request.json'
+                save_json(request,dict(choice,image=str(path),output=str(job.cover(data))))
+                command('pwsh','-NoProfile','-File',ROOT/'scr/pipeline-thumbnail.ps1',request)
+    elif stage=='shorts':
+        made=[]
+        if 'shorts' in data['formats']:
+            if reuse:
+                raise Pending('Selecione candidatos a Shorts no contrato editorial do job.')
+            from shorts import render_short,validate_short,opening_card
+            selection=read_json(f/'editorial.local.json')
+            _,_,duration=probe(f/'source.mp4')
+            candidates=resolve_selection(transcript(f),{'segments':selection['short_candidates']},duration)
+            long=read_json(f/'resolved.local.json')
+            candidates=[segment for segment in candidates if segment['end']-segment['start']<=60 and
+                        any(x['start']<=segment['start'] and segment['end']<=x['end'] for x in long)]
+            if not candidates:
+                raise Pending('Nenhum candidato de até 60 segundos dentro da edição principal. Use a skill shorts para definir outro trecho.')
+            anchors={item['id']:item['start_anchor'] for item in selection['short_candidates']}
+            for i,segment in enumerate(candidates[:data.get('short_limit',len(candidates))],1):
+                name=f'{data["name"]}-Short-{i:02d}'
+                output=job.root/'exports'/f'{name}.mp4'
+                ass=f/f'short-{i:02d}.working.ass'
+                if not output.exists():
+                    phrase=anchors[segment['id']]
+                    opening_card(ass,phrase)
+                    render_short(f/'source.mp4',name,segment['start'],segment['end'],ass=ass.relative_to(job.root))
+                validate_short(output)
+                mosaic=f/f'short-{i:02d}.working.jpg'
+                _,_,length=probe(output)
+                preview(output,[min(length-.05,length*t) for t in (.1,.35,.65,.9)],mosaic)
+                thumbnail=output.with_name(output.stem+'-thumbnail.jpg')
+                if not thumbnail.exists():
+                    command('ffmpeg','-v','error','-ss',min(1,length/2),'-i',output,'-frames:v','1','-q:v','2',thumbnail)
+                credits=read_json(f/'creditos.json')
+                made.append({'path':output.relative_to(job.root).as_posix(),'title':segment['title'],'duration':length,
+                             'description':f'Excerpt from {credits["title"]} by {credits["preacher"]}. Full sermon: {credits["source"]}',
+                             'cover':thumbnail.relative_to(job.root).as_posix(),
+                             'reframe':'central; revisão visual obrigatória','preview':str(mosaic)})
+        save_json(f/data.get('shorts_result_name','shorts-result.local.json'),made)
+    elif stage=='qa':
+        from validacao import audit
+        audit(f,job.movie(data),job.cover(data),data['name'])
+    elif stage=='review':
+        qa=read_json(f/'validacao.local.json')
+        short_results=read_json(f/'shorts-result.local.json')
+        images=[f/'qa-mosaic.working.jpg',job.cover(data)]+[Path(s['preview']) for s in short_results]+[job.root/s['cover'] for s in short_results if s.get('cover')]
+        result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results},cfg,images)
+        save_json(f/'review.local.json',result)
+        if result['decision']!='approved':
+            raise Pending('Revisão solicitou correção localizada ou avaliação humana.')
+    elif stage=='publish':
+        result={'status':'local','published':False}
+        if data['publish']:
+            rights=read_json(f/'direitos.local.json') if (f/'direitos.local.json').exists() else {}
+            if rights.get('approved') is not True or not str(rights.get('evidence','')).strip():
+                raise Pending('Confirme os direitos de uso da pregação e dos ativos em direitos.local.json.')
+            if read_json(f/'review.local.json')['decision']!='approved':
+                raise Pending('Publicação exige aprovação editorial.')
+            output=command('pwsh','-NoProfile','-File',ROOT/'scr/youtube.ps1','agendar',job.id,data['name'])
+            urls=re.findall(r'https://youtu\.be/[A-Za-z0-9_-]+',output)
+            confirmed=re.search(r'Agendamento confirmado: (.+? \(Brasília\))',output)
+            if not urls or not confirmed:
+                raise Pending('Agendamento sem confirmação; consulte o registro do YouTube antes de retomar.')
+            result={'status':'scheduled','published':True,'url':urls[-1],'scheduled':confirmed[1],
+                    'offer_short':not ('shorts' in data['formats'])}
+        save_json(f/'publication-result.local.json',result)
+
+
+def stop_process(proc):
+    if proc.poll() is not None:
+        return
+    if os.name=='nt':
+        subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],capture_output=True)
+    else:
+        os.killpg(proc.pid,signal.SIGTERM)
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill(); proc.wait()
+
+
+def child(job,stage,timeout,attempt):
+    log=job.control/f'{stage}-{attempt}.log'
+    result_file=job.control/'stage-result.json'
+    if result_file.exists(): result_file.unlink()
+    args=[sys.executable,'-B',str(Path(__file__).resolve()),'--root',str(job.root),'_stage','--job',job.id,'--stage',stage]
+    with log.open('w',encoding='utf8') as output:
+        proc=subprocess.Popen(args,cwd=job.root,stdout=output,stderr=subprocess.STDOUT,start_new_session=os.name!='nt')
+        deadline=time.monotonic()+timeout
+        try:
+            while proc.poll() is None:
+                if job.cancel.exists():
+                    stop_process(proc); return {'status':'canceled','error':'Cancelado pelo operador.'}
+                if time.monotonic()>deadline:
+                    stop_process(proc); return {'status':'retryable_error','error':'Tempo limite da etapa.'}
+                time.sleep(.5)
+        except BaseException:
+            stop_process(proc); raise
+    return read_json(result_file) if result_file.exists() else {'status':'failed','error':f'Etapa interrompida (código {proc.returncode}).'}
+
+
+def status(job):
+    data=job.read()
+    return {'id':job.id,'name':data['name'],'status':data['status'],'next':next((s for s in STAGES if data['stages'].get(s,{}).get('status')!='done'),None),
+            'stages':{s:{k:r[k] for k in ('status','elapsed','attempts','error') if k in r} for s,r in data['stages'].items()}}
+
+
+def run(job,dry_run=False,resume=False):
+    if dry_run:
+        return {'dry_run':True,'job':status(job),'stages':STAGES,'publish':job.read()['publish']}
+    with exclusive(job.root):
+        data=job.read()
+        if resume and job.cancel.exists(): job.cancel.unlink()
+        if job.cancel.exists(): raise Pending('Job cancelado; use resume para continuar.')
+        data['status']='running'; job.save(data)
+        previous_changed=False
+        for stage in STAGES:
+            record=data['stages'].setdefault(stage,{})
+            code=stage_version(stage)
+            if record.get('status')=='done' and not previous_changed and record.get('code')==code and record.get('artifacts')==stage_outputs(stage,job,data):
+                continue
+            if stage=='render' and record.get('status')=='done' and job.movie(data).exists():
+                record.update(status='blocked',error='Dependência da montagem mudou; use um novo job/nome para revisão.')
+                data['status']='blocked'; job.save(data); break
+            previous_artifacts=record.get('artifacts')
+            attempts=data['config']['max_attempts']
+            for turn in range(attempts):
+                if job.cancel.exists():
+                    record.update(status='canceled',error='Cancelado pelo operador.'); break
+                n=record.get('attempts',0)+1
+                record.update(status='running',attempts=n,started_at=stamp(),code=code); job.save(data)
+                start=time.monotonic()
+                result=child(job,stage,data['config']['stage_timeout_seconds'],n)
+                record.update(result,elapsed=round(time.monotonic()-start,3),finished_at=stamp())
+                if result['status']=='done':
+                    artifacts=stage_outputs(stage,job,data)
+                    if len(artifacts)<len(output_files(stage,job,data)):
+                        record.update(status='failed',error='Artefatos esperados ausentes.')
+                    else:
+                        record['artifacts']=artifacts
+                        record.pop('error',None)
+                record.setdefault('history',[]).append({k:record[k] for k in ('attempts','status','elapsed','started_at','finished_at')})
+                job.save(data)
+                if record['status']!='retryable_error' or stage=='publish' or turn==attempts-1:
+                    break
+                time.sleep(2**turn)
+            if record['status']!='done':
+                data['status']=record['status']; job.save(data); break
+            previous_changed=previous_changed or previous_artifacts!=record.get('artifacts')
+        else:
+            data['status']='scheduled' if data['publish'] else 'ready_local'; job.save(data)
+        editorial_metrics=[dict(phase=p.parent.name,**read_json(p)) for p in job.control.glob('*/*.metrics.json')]
+        known=[e for e in editorial_metrics if e.get('usage_events')]
+        totals={k:sum(e.get(k,0) for e in known) for k in ('input_tokens','cached_input_tokens','input_new','output_tokens','gross','auxiliary')}
+        metrics={'job':job.id,'stages':{s:{'seconds':sum(h['elapsed'] for h in r.get('history',[])),'attempts':r.get('attempts',0)} for s,r in data['stages'].items()},
+                 'editorial':editorial_metrics,'totals':totals if known else None,'cli_invocations':len(editorial_metrics),
+                 'model_responses':None,'cost':None}
+        save_json(job.control/'metrics.json',metrics)
+    return status(job)
+
+
+def stage_version(stage):
+    modules={'source':['fonte.py'],'transcript':['editor.py'],'selection':['alinhamento.py','etapa_ia.py'],
+             'direction':['catalogo.py','etapa_ia.py'],'metadata':['youtube.py','etapa_ia.py'],
+             'plan':['alinhamento.py','montagem_canal.py'],'render':['montagem_canal.py','graficos.py','movimento.py'],
+             'thumbnail':['render-thumbnail.ps1','pipeline-thumbnail.ps1'],'shorts':['shorts.py'],
+             'qa':['validacao.py','editor.py'],'review':['etapa_ia.py'],'publish':['youtube.py']}
+    files=[ROOT/'scr'/name for name in modules[stage]]
+    schema=ROOT/'config/schemas'/f'{stage}.json'
+    if schema.exists(): files.append(schema)
+    if stage=='direction': files.append(ROOT/'config/schemas/creative.json')
+    return hashlib.sha256(b''.join(file.read_bytes() for file in files)).hexdigest()[:16]
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--root',type=Path,default=ROOT,help=argparse.SUPPRESS)
+    sub=p.add_subparsers(dest='action',required=True)
+    queue=sub.add_parser('enqueue'); queue.add_argument('--job',required=True); queue.add_argument('--name',required=True)
+    source=queue.add_mutually_exclusive_group(required=True); source.add_argument('--url'); source.add_argument('--from-id'); source.add_argument('--file',type=Path)
+    queue.add_argument('--credits',type=Path); queue.add_argument('--rights-evidence')
+    queue.add_argument('--reuse-name'); queue.add_argument('--config',type=Path); queue.add_argument('--formats',default='long')
+    policy=queue.add_mutually_exclusive_group(); policy.add_argument('--publish',action='store_true'); policy.add_argument('--no-publish',action='store_true')
+    queue.add_argument('--dry-run',action='store_true')
+    for action in ('run','resume','status','cancel','validate','derive-short'):
+        q=sub.add_parser(action); q.add_argument('--job',required=True)
+        if action in ('run','resume'): q.add_argument('--dry-run',action='store_true')
+    worker=sub.add_parser('worker'); worker.add_argument('--max-workers',type=int,default=1); worker.add_argument('--dry-run',action='store_true')
+    internal=sub.add_parser('_stage',help=argparse.SUPPRESS); internal.add_argument('--job',required=True); internal.add_argument('--stage',choices=STAGES,required=True)
+    add=sub.add_parser('asset-add'); add.add_argument('file',type=Path)
+    for name in ('title','author','source-url','evidence-url','license','tags'): add.add_argument('--'+name,required=True)
+    add.add_argument('--attribution',default=''); add.add_argument('--restrictions',default=''); add.add_argument('--approved',action='store_true')
+    find=sub.add_parser('asset-search'); find.add_argument('theme')
+    args=p.parse_args(); root=args.root.resolve(); os.chdir(root)
+    if args.action=='enqueue':
+        out=enqueue(root,args.job,args.name,args.url,args.from_id,args.reuse_name,config(args.config),tuple(args.formats.split(',')),args.publish,args.dry_run,args.file,args.credits,args.rights_evidence)
+    elif args.action=='worker':
+        if args.max_workers!=1: raise ValueError('Uma GPU: worker local sequencial.')
+        out=[]
+        for path in sorted((root/'.local/pipeline/jobs').glob('*/state.json')):
+            job=Job(root,path.parent.name)
+            if job.read()['status'] in ('queued','running','retryable_error'):
+                out.append(run(job,args.dry_run))
+    elif args.action=='asset-add':
+        out={'asset_id':register(root,args.file,title=args.title,author=args.author,source_url=args.source_url,evidence_url=args.evidence_url,
+                                 license=args.license,attribution=args.attribution,restrictions=args.restrictions,tags=args.tags,approved=args.approved)}
+    elif args.action=='asset-search': out=search(root,args.theme)
+    else:
+        job=Job(root,args.job)
+        if args.action in ('run','resume'): out=run(job,args.dry_run,args.action=='resume')
+        elif args.action=='status': out=status(job)
+        elif args.action=='cancel': job.read(); job.cancel.touch(); out={'status':'cancel_requested'}
+        elif args.action=='validate':
+            with exclusive(root): run_stage(job,'qa',job.read())
+            out=read_json(job.folder/'validacao.local.json')
+        elif args.action=='derive-short':
+            with exclusive(root):
+                data=job.read()
+                if data['status'] not in ('scheduled','ready_local'):
+                    raise Pending('Conclua a edição principal antes de criar um Short.')
+                data=dict(data,formats=['long','shorts'],short_limit=1,shorts_result_name='shorts-after.local.json')
+                run_stage(job,'shorts',data)
+            out=read_json(job.folder/'shorts-after.local.json')
+        else:
+            try:
+                run_stage(job,args.stage,job.read()); out={'status':'done'}
+            except Pending as exc: out={'status':'blocked','error':str(exc)}
+            except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+                message=str(exc)
+                transient=args.stage=='source' and bool(re.search(r'curl (?:5|6|7|18|28|35|52|55|56):',message))
+                out={'status':'retryable_error' if transient else 'blocked','error':message[-600:]}
+            save_json(job.control/'stage-result.json',out)
+    print(json.dumps(out,ensure_ascii=False,indent=2))
+
+
+if __name__=='__main__':
+    try: main()
+    except (ValueError,OSError,RuntimeError) as exc: sys.exit(str(exc))

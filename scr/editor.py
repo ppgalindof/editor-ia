@@ -28,6 +28,8 @@ def probe(path):
 
 
 def transcribe(folder, model, cpu):
+    import hashlib
+    from importlib.metadata import version
     source = folder / "source.mp4"
     target = folder / "transcript.jsonl"
     record = folder / 'transcript.local.json'
@@ -35,8 +37,16 @@ def transcribe(folder, model, cpu):
         raise ValueError(f"Falta {source}")
     stamp = [source.stat().st_size, source.stat().st_mtime_ns]
     if target.exists():
-        if record.exists() and json.loads(record.read_text(encoding='utf8'))['source'] != stamp:
-            raise ValueError("A gravação mudou. Verifique a transcrição ou use uma nova pasta.")
+        if record.exists():
+            saved=json.loads(record.read_text(encoding='utf8'))
+            if saved['source'] != stamp:
+                raise ValueError("A gravação mudou. Verifique a transcrição ou use uma nova pasta.")
+            if saved.get('model') and saved['model']!=model:
+                raise ValueError("Modelo de transcrição diferente. Preserve a versão e use uma nova pasta.")
+            if saved.get('source_sha256'):
+                with source.open('rb') as handle:
+                    if hashlib.file_digest(handle,'sha256').hexdigest()!=saved['source_sha256']:
+                        raise ValueError("Hash da fonte mudou. Preserve a transcrição e verifique a gravação.")
         if not target.stat().st_size:
             raise ValueError("Transcrição vazia. Confira o arquivo antes de continuar.")
         print("Transcrição existente preservada.")
@@ -54,7 +64,10 @@ def transcribe(folder, model, cpu):
     if not tmp.stat().st_size:
         raise ValueError("Sem fala detectada.")
     from fonte import save_json
-    save_json(record, dict(source=stamp, model=model))
+    with source.open('rb') as handle:
+        source_sha=hashlib.file_digest(handle,'sha256').hexdigest()
+    save_json(record, dict(source=stamp, source_sha256=source_sha, model=model, cpu=cpu,
+                           whisper_version=version('faster-whisper'),language='en',word_timestamps=True))
     tmp.replace(target)
     print(target)
 
@@ -151,16 +164,23 @@ def validate(file, expected=None, aspect=(16, 9)):
     if failed:
         raise ValueError("Revisar " + ", ".join(failed))
     print("Decodificação integral e perfil OK.")
+    levels = dict(re.findall(r"(I|Peak):\s*([-+]?\d+(?:\.\d+)?)\s*\S+", report))
+    return {'duration_seconds':duration,'width':v.get('width'),'height':v.get('height'),
+            'fps':v.get('avg_frame_rate'),'video_codec':v.get('codec_name'),'audio_codec':a.get('codec_name'),
+            'integrated_lufs':float(levels['I']) if 'I' in levels else None,
+            'peak_dbfs':float(levels['Peak']) if 'Peak' in levels else None,'checks':flags}
 
 
 def preview(file, times, destination):
     if not 1 <= len(times) <= 16 or min(times) < 0:
         raise ValueError("Indique de 1 a 16 tempos em segundos.")
+    video, _, _ = probe(file)
+    width,height = (180,320) if video.get('height',0)>video.get('width',0) else (320,180)
     with TemporaryDirectory(dir=destination.parent) as tmp:
         for i, at in enumerate(times):
             frame = Path(tmp) / f"{i:02}.png"
             command("ffmpeg", "-v", "error", "-ss", at, "-i", file, "-frames:v", 1,
-                    "-vf", "scale=320:180", frame)
+                    "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2", frame)
             if not frame.exists():
                 raise ValueError(f"Sem quadro em {at}s")
         cols = min(4, math.ceil(math.sqrt(len(times))))

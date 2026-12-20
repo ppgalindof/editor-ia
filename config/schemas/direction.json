@@ -1,0 +1,138 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "segment_id": {
+            "type": "string"
+          },
+          "start_anchor": {
+            "type": "string"
+          },
+          "end_anchor": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "imagem",
+              "verso",
+              "destaque",
+              "rodape"
+            ]
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "highlight": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "anchor",
+                "text",
+                "highlight"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "segment_id",
+          "start_anchor",
+          "end_anchor",
+          "style",
+          "asset_id",
+          "label",
+          "size",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "thumbnail": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "headline": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "template": {
+          "type": "string",
+          "enum": [
+            "historico",
+            "cinematografico",
+            "pregador"
+          ]
+        },
+        "context": {
+          "type": "string"
+        },
+        "focus_x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "focus_y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "zoom": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4
+        }
+      },
+      "required": [
+        "asset_id",
+        "headline",
+        "template",
+        "context",
+        "focus_x",
+        "focus_y",
+        "zoom"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "scenes",
+    "thumbnail"
+  ],
+  "additionalProperties": false
+}

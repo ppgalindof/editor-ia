@@ -23,6 +23,7 @@
 /midia/hallowed-be-thy-name/bloch.png
 /exports/*
 !/exports/.gitkeep
+/EditorIA.exe
 /entrega/capa.jpg
 /edicao/cortes.json
 

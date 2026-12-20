@@ -4,6 +4,8 @@ Fluxo assistido por IA para transformar pregações cristãs em cortes audiovisu
 
 ## Como usar
 
+Abra `EditorIA.exe` na raiz para informar um link do SermonAudio ou arquivo local e iniciar o worker Python. O painel mostra a fila, etapas, cancelamento e retomada. [Operação local](docs/operacao-producao.md) descreve a configuração editorial, permissões, contratos e comandos de terminal.
+
 Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. [AGENTS.md](AGENTS.md) encaminha o pedido para as skills necessárias.
 
 - [`tomoteros`](skills/tomoteros/SKILL.md) — coordenação da edição completa até o agendamento e oferta de Short.

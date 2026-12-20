@@ -1,0 +1,146 @@
+"""Offline queue, editorial contracts, catalog and optional full local fixture."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from contextlib import chdir
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scr'))
+from alinhamento import words,locate,compact,resolve_selection,compile_plan
+from catalogo import register,search,approved_path
+from editor import command
+from etapa_ia import validate_schema,read_json,usage_from_events,SCHEMAS
+from pipeline import Job,config,enqueue,run,STAGES,run_stage,exclusive
+from fonte import save_json
+
+
+class PipelineTests(unittest.TestCase):
+    def setUp(self):
+        tmp=TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.root=Path(tmp.name)
+
+    def test_anchors_and_compiler(self):
+        rows=[[[1,1.3,' God'],[1.3,1.6,' calls'],[1.6,1.9,' every'],[1.9,2.1,' sinner'],[2.1,2.4,' to'],[2.4,2.8,' repentance.']]]
+        self.assertEqual(compact(rows)[0]['id'],'b000')
+        self.assertEqual(locate(words(rows),'God calls',0,3)[:2],(1,1.6))
+        self.assertGreater(locate(words(rows),'God calls every to repentance',0,3)[2],.9)
+        with self.assertRaises(ValueError): locate(words(rows*2),'God calls',0,3)
+        entry=dict(id='one',first_block='b000',last_block='b000',start_anchor='God calls',end_anchor='to repentance',purpose='Call',theme='repentance')
+        selection={'schema_version':'1.0','segments':[entry],'short_candidates':[]}
+        validate_schema(selection,read_json(SCHEMAS/'selection.json'))
+        segments=resolve_selection(rows,selection,5)
+        source=self.root/'asset.jpg'; source.touch()
+        folder=self.root/'midia'; folder.mkdir()
+        direction={'scenes':[dict(segment_id='one',start_anchor='God calls',end_anchor='to repentance',style='imagem',asset_id='asset-id',label='REPENTANCE',size=60,
+                                    lines=[dict(anchor='God calls',text='God calls',highlight=False),dict(anchor='to repentance',text='to repentance.',highlight=True)])]}
+        compile_plan(folder,rows,segments,direction,lambda _:source,5,30)
+        self.assertIn('+imagem',(folder/'plano.txt').read_text())
+        with self.assertRaises(ValueError): validate_schema({'segments':[]},read_json(SCHEMAS/'selection.json'))
+
+    def test_catalog_rights_and_duplicates(self):
+        path=self.root/'painting.jpg'; path.write_bytes(b'painting')
+        sha=hashlib.sha256(path.read_bytes()).hexdigest()
+        kwargs=dict(title='Repentance',author='Artist',source_url='https://example.org/art',evidence_url='https://example.org/license',license='Public domain',tags='repentance, grace')
+        with patch('catalogo.fingerprint',return_value={'sha256':sha,'dhash':2}),patch('catalogo.command',return_value='{"streams":[{"width":900,"height":1200}]}'):
+            asset=register(self.root,path,**kwargs)
+            self.assertEqual(search(self.root,'repentance'),[])
+            self.assertEqual(register(self.root,path,**kwargs,approved=True),asset)
+            self.assertEqual(len(search(self.root,'repentance')),1)
+            self.assertEqual(approved_path(self.root,asset,'job'),path)
+            self.assertEqual(search(self.root,'grace')[0]['uses'],1)
+            with self.assertRaises(ValueError): register(self.root,path,**dict(kwargs,license='CC BY-NC'),approved=True)
+
+    def test_usage_deltas(self):
+        path=self.root/'events.jsonl'
+        path.write_text('\n'.join(json.dumps(x) for x in [{'type':'item.completed'}, {'type':'turn.completed','usage':{'input_tokens':100,'cached_input_tokens':70,'output_tokens':20}}]))
+        use=usage_from_events(path)
+        self.assertEqual((use['gross'],use['auxiliary'],use['model_responses']),(120,50,None))
+
+    def test_queue_duplicate_resume_and_no_publish(self):
+        enqueue(self.root,'job','Job',from_id='old')
+        job=Job(self.root,'job')
+        with self.assertRaises(ValueError): enqueue(self.root,'other','Job',from_id='old')
+        executed=[]
+        blocked=True
+        def child(j,stage,timeout,attempt):
+            executed.append(stage)
+            if blocked and stage=='review': return {'status':'blocked','error':'human review'}
+            return {'status':'done'}
+        with patch('pipeline.child',side_effect=child),patch('pipeline.stage_outputs',return_value={'asset':'hash'}),patch('pipeline.output_files',return_value=[Path('asset')]):
+            self.assertEqual(run(job)['status'],'blocked')
+            blocked=False; executed.clear()
+            self.assertEqual(run(job,resume=True)['status'],'ready_local')
+            self.assertEqual(executed,['review','publish'])
+        self.assertFalse(job.read()['publish'])
+        self.assertEqual(run(job,dry_run=True)['dry_run'],True)
+
+    def test_publish_gate_and_cancellation(self):
+        enqueue(self.root,'job','Job',from_id='old',publish=True)
+        job=Job(self.root,'job'); job.folder.mkdir(parents=True)
+        with patch('pipeline.command') as call:
+            with self.assertRaisesRegex(ValueError,'direitos'):
+                run_stage(job,'publish',job.read())
+            call.assert_not_called()
+        save_json(job.folder/'direitos.local.json',{'approved':True,'evidence':'fixture authorization'})
+        save_json(job.folder/'review.local.json',{'decision':'approved'})
+        with patch('pipeline.command',return_value='https://youtu.be/test\nAgendamento confirmado: 22/12/2026 18:00 (Brasília)') as call:
+            run_stage(job,'publish',job.read())
+            self.assertTrue(read_json(job.folder/'publication-result.local.json')['published'])
+            call.assert_called_once()
+        job.cancel.touch()
+        with self.assertRaisesRegex(ValueError,'cancelado'):
+            run(job)
+
+    @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
+    def test_full_local_reuse_fixture(self):
+        with chdir(self.root):
+            f=Path('midia/old'); f.mkdir(parents=True); Path('exports').mkdir(); Path('edicao').mkdir()
+            shutil.copy(ROOT/'edicao/titulos.ass','edicao')
+            command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','5','-c:v','libx264','-preset','ultrafast','-c:a','aac',f/'source.mp4')
+            command('ffmpeg','-v','error','-f','lavfi','-i','color=size=1920x1080:color=black','-frames:v','1','exports/Old-thumbnail.jpg')
+            save_json(f/'creditos.json',dict(title='Example',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
+            save_json(f/'publicacao.local.json',dict(titulo='Example',descricao='Example',hashtags='#Faith',tags=['faith'],infantil=False,sintetico=False))
+            (f/'transcript.jsonl').write_text(json.dumps([[1,1.4,' Faith'],[1.4,1.8,' comes']])+'\n')
+            (f/'plano.txt').write_text('> 0.5 4.5 Faith\n')
+            enqueue(self.root,'fixture','Fixture',from_id='old',reuse_name='Old')
+            job=Job(self.root,'fixture')
+            result=run(job)
+            self.assertEqual(result['status'],'blocked',result)
+            self.assertEqual(result['next'],'review',result)
+            self.assertEqual(read_json(job.folder/'validacao.local.json')['status'],'passed')
+            movie=Path('exports/Fixture.mp4'); prior=movie.stat().st_mtime_ns
+            save_json(job.phase('review')/'review.json',{'decision':'approved','issues':[],'limitations':['technical fixture']})
+            self.assertEqual(run(job,resume=True)['status'],'ready_local')
+            self.assertEqual(movie.stat().st_mtime_ns,prior)
+            self.assertFalse(read_json(job.folder/'publication-result.local.json')['published'])
+
+    @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
+    def test_structured_fixture_from_local_file(self):
+        with chdir(self.root):
+            Path('edicao').mkdir(); shutil.copy(ROOT/'edicao/titulos.ass','edicao')
+            command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','5','-c:v','libx264','-preset','ultrafast','-c:a','aac','test.mp4')
+            command('ffmpeg','-v','error','-f','lavfi','-i','color=size=640x480:color=blue','-frames:v','1','art.jpg')
+            save_json(Path('credits.json'),dict(title='Fixture',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
+            asset=register(self.root,Path('art.jpg'),title='Faith',author='Fixture',source_url='https://example.org',evidence_url='https://example.org',license='Public domain',tags='faith',approved=True)
+            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),credits=Path('credits.json'),formats=('long','shorts'))
+            job=Job(self.root,'structured'); job.folder.mkdir(parents=True)
+            rows=[[1,1.4,' Faith'],[1.4,1.8,' comes'],[1.8,2.1,' by'],[2.1,2.5,' hearing'],[2.5,3.1,' the'],[3.1,3.5,' Word.']]
+            (job.folder/'transcript.jsonl').write_text(json.dumps(rows)+'\n')
+            entry=dict(id='one',first_block='b000',last_block='b000',start_anchor='Faith comes',end_anchor='the Word',purpose='Faith Comes',theme='faith')
+            inputs={
+                'selection':{'schema_version':'1.0','segments':[entry],'short_candidates':[entry]},
+                'direction':{'schema_version':'1.0','scenes':[dict(segment_id='one',start_anchor='Faith comes',end_anchor='the Word',style='imagem',asset_id=asset,label='FAITH',size=60,lines=[dict(anchor='Faith comes',text='Faith comes',highlight=False),dict(anchor='the Word',text='the Word',highlight=True)])],
+                             'thumbnail':dict(asset_id=asset,headline=['FAITH COMES'],template='historico',context='FIXTURE',focus_x=.5,focus_y=.5,zoom=1.0)},
+                'metadata':dict(titulo='Faith',descricao='Fixture',hashtags='#Faith',tags=['faith'],infantil=False,sintetico=False),
+                'review':dict(decision='approved',issues=[],limitations=['synthetic fixture'])}
+            for phase,result in inputs.items():
+                job.phase(phase).mkdir(); save_json(job.phase(phase)/f'{phase}.json',result)
+            result=run(job)
+            self.assertEqual(result['status'],'ready_local',result)
+            self.assertEqual(read_json(job.folder/'validacao.local.json')['status'],'passed')
+            self.assertEqual(len(read_json(job.folder/'shorts-result.local.json')),1)

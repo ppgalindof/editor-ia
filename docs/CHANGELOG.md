@@ -1,7 +1,9 @@
 # Histórico de versões
 
-## Próxima versão
+## 0.5.0-rc1 — 2026-12-19
 
+- Orquestrador Python com fila persistente, etapas locais, contratos editoriais, acervo SQLite, QA e métricas; interface Windows EditorIA.exe para iniciar por link ou arquivo.
+- Publicação com gate de autorização dos direitos e aprovação editorial; transcrição compartilhada e modo combinado de direção/metadados no Codex CLI.
 - Oferta de Short de até 60 segundos após a programação confirmada de uma pregação principal, com skill de edição vertical e renderização/validação local em 1080×1920.
 
 ## 0.4.0 — 2026-12-19
