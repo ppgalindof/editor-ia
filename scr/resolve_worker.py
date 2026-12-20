@@ -32,6 +32,52 @@ def connect():
     return resolve
 
 
+def resolve_running():
+    """Detect an existing Resolve process so startup does not open duplicates."""
+    result=subprocess.run(['tasklist','/FI','IMAGENAME eq Resolve.exe','/FO','CSV','/NH'],
+                          capture_output=True,text=True,errors='replace',timeout=10,
+                          creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+    if result.returncode: raise Pending('Não foi possível consultar os processos locais do Resolve.')
+    return '"resolve.exe"' in result.stdout.lower()
+
+
+def launch_local():
+    program=INSTALL/'Resolve.exe'
+    if not program.is_file(): raise Pending('DaVinci Resolve Studio não encontrado na instalação local.')
+    env=os.environ.copy()
+    for key in ('PYTHONPATH','PYTHONHOME','PYTHONIOENCODING'):
+        env.pop(key,None)
+    flags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if os.name=='nt' else 0
+    subprocess.Popen([str(program)],cwd=INSTALL,env=env,stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags)
+
+
+def ensure_ready(directory,cfg):
+    """Wait locally for Resolve to finish startup before invoking the MCP."""
+    timeout=cfg.get('resolve_startup_timeout_seconds',300)
+    begin=time.monotonic(); launches=0
+    progress=directory/'startup.local.json'
+    while True:
+        try:
+            resolve=connect()
+            if resolve.GetProjectManager() and resolve.GetVersionString():
+                save_json(progress,{'status':'ready','elapsed_seconds':round(time.monotonic()-begin),'timeout_seconds':timeout})
+                return
+        except (Pending,RuntimeError):
+            pass
+        elapsed=time.monotonic()-begin
+        if elapsed>=timeout:
+            save_json(progress,{'status':'timeout','elapsed_seconds':round(elapsed),'timeout_seconds':timeout})
+            raise Pending(f'DaVinci Resolve não disponibilizou a API local em {timeout}s. Abra o Resolve, aguarde a inicialização e retome.')
+        if not resolve_running():
+            if launches>=2:
+                save_json(progress,{'status':'failed','elapsed_seconds':round(elapsed),'timeout_seconds':timeout})
+                raise Pending('O processo do DaVinci Resolve encerrou durante a inicialização. Abra o Resolve e verifique a mensagem exibida antes de retomar.')
+            launch_local(); launches+=1
+        save_json(progress,{'status':'starting','elapsed_seconds':round(elapsed),'timeout_seconds':timeout})
+        time.sleep(min(3,timeout-elapsed))
+
+
 def manifest(folder,name,output,receipt,project_name):
     source=folder/'source.mp4'; video,audio,duration=probe(source)
     fps=Fraction(video['avg_frame_rate'])
@@ -77,6 +123,7 @@ def dispatch(directory,manifest_path,cfg,action='execute'):
     """Codex invokes a scoped sequence of native timeline operations through MCP."""
     mcp=INSTALL/'ResolveMCP.exe'
     if not mcp.is_file(): raise Pending('Servidor MCP do DaVinci Resolve não encontrado.')
+    ensure_ready(directory,cfg)
     attempt=1+len(list(directory.glob('resolve-*.events.jsonl')))
     events=directory/f'resolve-{attempt:02d}.events.jsonl'
     metrics=directory/f'resolve-{attempt:02d}.metrics.json'
@@ -88,17 +135,17 @@ def dispatch(directory,manifest_path,cfg,action='execute'):
              f'from resolve_native import {operation}\nresult={operation}(resolve,{str(manifest_path.resolve())!r}{extra})'
              for operation,extra in steps]
     prompt=('Use the local davinci_resolve MCP to carry out the approved editorial timeline operations below. '
-            'Call run_script_unsafe separately with timeout 60 for each script, in order. Stop on an actual error; '
-            'if Resolve is disconnected, first call launch_resolve. Each cut is an independent checkpoint. '
+            'Resolve is already running and its local scripting API has responded. '
+            'Call run_script_unsafe separately with timeout 60 for each script, in order. Stop on an actual error. '
+            'Each cut is an independent checkpoint. '
             'Do not modify scripts, use shell commands, inspect unrelated files, upload or publish. '
             'Return the real result and do not wait on the render.\n'+
             '\n\n'.join(f'STEP {i+1}:\n{script}' for i,script in enumerate(scripts)))
     args=[executable('codex'),'--ask-for-approval','never','exec','--sandbox','read-only','--skip-git-repo-check',
           '--ephemeral','--ignore-user-config','--json','-C',str(directory.resolve()),
           '-c','mcp_servers.davinci_resolve.command='+json.dumps(str(mcp)),
-          '-c','mcp_servers.davinci_resolve.enabled_tools=["run_script_unsafe","launch_resolve"]',
-          '-c','mcp_servers.davinci_resolve.tools.run_script_unsafe.approval_mode="approve"',
-          '-c','mcp_servers.davinci_resolve.tools.launch_resolve.approval_mode="approve"','-']
+          '-c','mcp_servers.davinci_resolve.enabled_tools=["run_script_unsafe"]',
+          '-c','mcp_servers.davinci_resolve.tools.run_script_unsafe.approval_mode="approve"','-']
     with events.open('w',encoding='utf8') as output:
         try:
             result=subprocess.run(args,input=prompt,stdout=output,stderr=subprocess.PIPE,encoding='utf8',
@@ -113,13 +160,17 @@ def dispatch(directory,manifest_path,cfg,action='execute'):
             try: event=json.loads(line)
             except json.JSONDecodeError: continue
             item=event.get('item',{})
-            if item.get('type')=='mcp_tool_call' and item.get('tool')=='run_script_unsafe':
-                called=True
+            if item.get('type')=='mcp_tool_call' and item.get('tool') in ('run_script_unsafe','launch_resolve'):
+                if item.get('tool')=='run_script_unsafe': called=True
                 if event.get('type')=='item.completed':
-                    if item.get('status')=='completed': completed=True
+                    if item.get('tool')=='run_script_unsafe' and item.get('status')=='completed': completed=True
                     for content in (item.get('result') or {}).get('content',[]):
-                        try: response=json.loads(content.get('text',''))
-                        except (ValueError,TypeError): continue
+                        message=content.get('text','')
+                        try: response=json.loads(message)
+                        except (ValueError,TypeError):
+                            if isinstance(message,str) and message.lstrip().lower().startswith('error:'):
+                                tool_error=message.strip()
+                            continue
                         if isinstance(response,dict) and response.get('error'):
                             tool_error=str(response['error']).strip().splitlines()[-1]
                     if item.get('error'): tool_error=str(item['error'])

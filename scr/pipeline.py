@@ -51,7 +51,7 @@ def config(overrides=None):
             raise ValueError('Configuração contém campos desconhecidos.')
         result.update(extra)
     if result['editorial_mode'] not in ('manual','codex') or any(type(result[k]) is not int or result[k]<=0 for k in
-            ('stage_timeout_seconds','editorial_timeout_seconds','max_attempts','max_prompt_chars','max_auxiliary_tokens')):
+            ('stage_timeout_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars','max_auxiliary_tokens')):
         raise ValueError('Configuração de pipeline inválida.')
     if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial')):
         raise ValueError('Configuração booleana inválida.')
@@ -99,7 +99,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
             raise ValueError('Reuso de plano exige origem local e nome novo de exportação.')
         if publish:
             raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
-    data={'version':'0.6.1','id':identifier,'name':name,'url':canonical(url) if url else None,
+    data={'version':'0.6.2','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
           'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
@@ -532,6 +532,7 @@ def run(job,dry_run=False,resume=False):
                 if job.cancel.exists():
                     record.update(status='canceled',error='Cancelado pelo operador.'); break
                 n=record.get('attempts',0)+1
+                record.pop('error',None)
                 record.update(status='running',attempts=n,started_at=stamp(),code=code); job.save(data)
                 start=time.monotonic()
                 result=child(job,stage,data['config']['stage_timeout_seconds'],n)
@@ -543,7 +544,7 @@ def run(job,dry_run=False,resume=False):
                     else:
                         record['artifacts']=artifacts
                         record.pop('error',None)
-                record.setdefault('history',[]).append({k:record[k] for k in ('attempts','status','elapsed','started_at','finished_at')})
+                record.setdefault('history',[]).append({k:record[k] for k in ('attempts','status','elapsed','started_at','finished_at','error') if k in record})
                 job.save(data)
                 if record['status']!='retryable_error' or stage=='publish' or turn==attempts-1:
                     break

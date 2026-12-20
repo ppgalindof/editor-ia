@@ -4,12 +4,15 @@ from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
+import re
+import subprocess
 from tempfile import TemporaryDirectory
 import uuid
 
 from editor import command, preview, transcript, validate
 from etapa_ia import Pending, decide, read_json, validate_schema, SCHEMAS
 from fonte import save_json
+from jsonio import replace_file
 
 
 def apply_plan(layout,plan):
@@ -30,6 +33,28 @@ def apply_plan(layout,plan):
             plate['edit']={key:value for key,value in art.items() if key!='cards'}
             apply_cards(plate['cards'],art['cards'])
     return result
+
+
+def prepare_score(path,target_lufs):
+    """Apply the editor's requested soundtrack loudness before native import."""
+    source=Path(path)
+    # A fixed gain preserves the musical envelope; only the requested level changes.
+    target=source.with_name(f'{source.stem}-lufs{target_lufs:g}.wav')
+    if target.is_file(): return target
+    measured=subprocess.run(['ffmpeg','-nostdin','-hide_banner','-nostats','-i',str(source),
+                             '-af','ebur128=peak=true','-f','null','-'],capture_output=True,encoding='utf8',errors='replace')
+    report=measured.stderr.rsplit('Summary:',1)[-1]
+    loudness=re.search(r'\bI:\s*([-+]?\d+(?:\.\d+)?)\s+LUFS',report)
+    peak=re.search(r'\bPeak:\s*([-+]?\d+(?:\.\d+)?)\s+dBFS',report)
+    if measured.returncode or not loudness or not peak:
+        raise Pending('Não foi possível medir a intensidade da trilha auxiliar.')
+    gain=target_lufs-float(loudness[1])
+    if float(peak[1])+gain>-.5:
+        raise Pending('O nível de música escolhido excede a margem de pico disponível. Revise o plano editorial.')
+    temporary=target.with_suffix('.working.wav')
+    command('ffmpeg','-nostdin','-v','error','-y','-i',source,'-af',f'volume={gain:.3f}dB','-c:a','pcm_s16le','-ar','48000','-ac','2',temporary)
+    replace_file(temporary,target)
+    return target
 
 
 def select_frames(layout,source=False):
@@ -123,6 +148,9 @@ def editorial_render(job,data,layout,directory,prefix=''):
         path=directory/f'{stem}.manifest.json'; state=directory/f'{stem}.assembly.json'
         receipt=directory/f'{stem}.receipt.json'; output=directory/f'{stem}.mp4'
         if not path.exists() or (not state.exists() and not receipt.exists()):
+            if draft.get('score'):
+                draft['score']=str(prepare_score(draft['score'],plan['music_lufs']).resolve())
+                draft['score_normalized']=True
             draft.update(project=f'Tomoteros-Draft-{uuid.uuid4().hex[:12]}',receipt=str(receipt.resolve()),
                          assembly_state=str(state.resolve()),output=str(output.resolve()),output_dir=str(directory.resolve()),output_name=stem,
                          drt=str((directory/f'{stem}.drt').resolve()),drp=str((directory/f'{stem}.drp').resolve()),
@@ -154,6 +182,8 @@ def editorial_render(job,data,layout,directory,prefix=''):
         if decision['decision']=='approved':
             if decision['plan']!=plan: raise Pending('A aprovação deve confirmar exatamente o plano mostrado na prévia.')
             final=deepcopy(layout); final.update(project=draft['project'])
+            if draft.get('score_normalized'):
+                final.update(score=draft['score'],score_normalized=True)
             final_path=directory/f'{prefix}approved.manifest.json'; save_json(final_path,final)
             save_json(directory/f'{prefix}timeline-approved.local.json',{'preview':str(output),'project':draft['project'],'plan':plan,'review':decision})
             dispatch_checked(job,data,directory,final_path,'render_approved')

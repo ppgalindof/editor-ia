@@ -8,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from fonte import save_json
 from pipeline import Job, config
-from resolve_edit import apply_plan, editorial_render, select_frames
+from resolve_edit import apply_plan, editorial_render, select_frames, prepare_score
 from etapa_ia import Pending, read_json
 
 
@@ -26,6 +26,19 @@ def example(root):
 
 
 class EditorialTimelineTests(unittest.TestCase):
+    def test_soundtrack_gain_uses_the_editor_target_and_preserves_source(self):
+        with TemporaryDirectory() as temp:
+            source=Path(temp)/'score.wav'; source.write_bytes(b'original')
+            measurement=type('Result',(),{'returncode':0,'stderr':'Summary:\n I: -42.5 LUFS\n Peak: -29.0 dBFS'})()
+            def ffmpeg(*args):
+                self.assertIn('volume=10.500dB',args)
+                Path(args[-1]).write_bytes(b'leveled')
+            with patch('resolve_edit.subprocess.run',return_value=measurement),patch('resolve_edit.command',side_effect=ffmpeg):
+                target=prepare_score(source,-32)
+            self.assertEqual(source.read_bytes(),b'original')
+            self.assertEqual(target.read_bytes(),b'leveled')
+            self.assertEqual(target.name,'score-lufs-32.wav')
+
     def test_complete_plan_is_compiled_without_arbitrary_choices(self):
         with TemporaryDirectory() as temp:
             layout,plan=example(Path(temp))

@@ -12,6 +12,7 @@
   "whisper_cpu": false,
   "stage_timeout_seconds": 3600,
   "editorial_timeout_seconds": 900,
+  "resolve_startup_timeout_seconds": 300,
   "max_attempts": 2,
   "max_prompt_chars": 100000,
   "max_auxiliary_tokens": 220000,

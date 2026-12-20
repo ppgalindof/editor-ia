@@ -192,7 +192,7 @@ def prepare_project(resolve,data):
         music=check(pool.ImportMedia([data['score']]),'Resolve não importou a trilha.')[0]
         check(timeline.AddTrack('audio','stereo'),'Não foi possível criar a faixa de trilha.')
         music_items=check(pool.AppendToTimeline([{'mediaPoolItem':music,'mediaType':2,'startFrame':0,'endFrame':data['total_frames'],'recordFrame':offset,'trackIndex':2}]),'Resolve não inseriu a trilha.')
-        if data.get('edit'):
+        if data.get('edit') and not data.get('score_normalized'):
             check(timeline.NormalizeAudioLevel(music_items,{'normalizationMode':'ITU-R BS.1770-4','targetLoudness':data['edit']['music_lufs'],'setLevelMode':resolve.NORMALIZE_AUDIO_SET_LEVEL_RELATIVE}), 'Falha na normalização da trilha.')
     check(pm.SaveProject(),'Não foi possível salvar a montagem inicial.')
     return project,timeline,clips

@@ -59,5 +59,16 @@ class MonitorTests(unittest.TestCase):
             self.assertIn('Revisão da prévia',activity)
             self.assertIn('1 em andamento',summary)
 
+    def test_resolve_startup_is_reported_as_local_wait(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp); directory=control/'resolve'; directory.mkdir()
+            started=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()
+            state={'status':'running','config':{'render_backend':'resolve_mcp'},'stages':{'render':{'status':'running','started_at':started}}}
+            (directory/'startup.local.json').write_text(json.dumps({'status':'starting','elapsed_seconds':67,'timeout_seconds':300}),encoding='utf8')
+            _,activity,summary=snapshot(control,state)
+            self.assertIn('Python local — Aguardando inicialização do DaVinci Resolve',activity)
+            self.assertIn('1min 07s',activity)
+            self.assertIn('0 chamada(s)',summary)
+
 
 if __name__=='__main__': unittest.main()

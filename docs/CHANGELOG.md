@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.6.2 — 2026-12-20
+
+- A inicialização do DaVinci Resolve passa a ser aguardada pelo worker local por até cinco minutos antes de qualquer chamada MCP. Evita o timeout fixo de 60 segundos do lançamento pelo MCP e o consumo de tokens enquanto o aplicativo está carregando. O painel informa a espera local; erros da ferramenta são preservados na mensagem da pendência.
+- A trilha recebe o nível LUFS escolhido pelo Codex antes de ser importada pelo Resolve, mantendo o envelope musical e a faixa editável. Remove a dependência da normalização nativa da trilha, que rejeitava determinados níveis.
+
 ## 0.6.1 — 2026-12-20
 
 - Corrige bloqueios transitórios do Windows durante a gravação atômica dos checkpoints e créditos. O worker repete a substituição do arquivo, preservando o estado anterior e o temporário se o acesso continuar negado.

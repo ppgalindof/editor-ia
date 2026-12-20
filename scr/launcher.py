@@ -65,7 +65,7 @@ class Launcher:
     def __init__(self,root):
         self.root=root; self.events=queue.Queue(); self.running=False; self.asked=set()
         self.messages={}; self.displayed_log=None; self.short_job=None; self.short_started=None
-        root.title('Tomoteros — Editor IA 0.6.1'); root.geometry('900x740'); root.minsize(790,640)
+        root.title('Tomoteros — Editor IA 0.6.2'); root.geometry('900x740'); root.minsize(790,640)
         frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True); frame.columnconfigure(1,weight=1)
         ttk.Label(frame,text='Produção Tomoteros',font=('Segoe UI',21,'bold')).grid(row=0,column=0,columnspan=3,sticky='w')
         ttk.Label(frame,text='Selecione um vídeo local ou cole o link da pregação no SermonAudio.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
@@ -241,7 +241,7 @@ class Launcher:
                 next_stage=next((s for s in STAGES if stages.get(s,{}).get('status')!='done'),None)
                 record=stages.get(next_stage,{}) if next_stage else {}
                 status=state['status']; text=f'{STATES.get(status,status)} — {LABELS.get(next_stage,"Concluído")} ({done}/{len(STAGES)})'
-                if record.get('error'): text+='\n'+brief_error(record['error'])
+                if record.get('error') and record.get('status')!='running': text+='\n'+brief_error(record['error'])
                 self.status.set(text)
                 entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None)
                 self.activity.set(activity); self.tokens.set(tokens); self.show_log(identifier,entries)
@@ -257,7 +257,7 @@ def main():
     if len(sys.argv)==3 and sys.argv[1]=='--self-test':
         python,env=production_environment(ROOT)
         help_result=command('--help')
-        report={'version':'0.6.1','root':str(ROOT),'pipeline':help_result.returncode==0,'tk':tk.Tcl().eval('info patchlevel'),
+        report={'version':'0.6.2','root':str(ROOT),'pipeline':help_result.returncode==0,'tk':tk.Tcl().eval('info patchlevel'),
                 'python':python,'powershell':powershell(),
                 'tools':{name:executable(name,env['PATH']) for name in ('ffmpeg','ffprobe','curl','codex')}}
         Path(sys.argv[2]).write_text(json.dumps(report),encoding='utf8')

@@ -1,4 +1,4 @@
-# Operação local do Editor IA v0.6.1
+# Operação local do Editor IA v0.6.2
 
 O Python coordena a fila, dependências, transcrição, alinhamento de tempos, relatórios e YouTube. O Codex decide a montagem e opera o Resolve pelo MCP. O worker espera processos e serviços localmente, com logs e checkpoints.
 
@@ -13,6 +13,10 @@ O painel de acompanhamento identifica **Python local** durante as operações ex
 O aplicativo localiza diretamente o Python do projeto `../transcritor` ou o executável indicado em `EDITOR_PYTHON`. Acrescenta ao ambiente os caminhos locais do FFmpeg e Codex. A geração de capa usa PowerShell 7 quando disponível ou o Windows PowerShell instalado com o sistema. Para identificar uma dependência ausente, o erro indica o nome do executável.
 
 Para novas produções, `render_backend: "resolve_mcp"` e `resolve_editorial: true` são os padrões. Mantenha o DaVinci Resolve Studio instalado, com o servidor `ResolveMCP.exe` e acesso à API local. Se o Resolve estiver no gerenciador de projetos e a API ainda não estiver pronta, abra um projeto vazio e retome. Jobs gravados anteriormente mantêm a configuração original. `render_backend: "ffmpeg"` permite executar as receitas anteriores quando solicitado.
+
+O worker abre o Resolve localmente quando necessário e acompanha a disponibilidade da API por até `resolve_startup_timeout_seconds` (300 por padrão). Só inicia o Codex MCP depois de confirmar essa conexão. O painel identifica esse intervalo como espera local. Se o aplicativo encerrar durante a abertura ou a API permanecer indisponível, abra o Resolve, confira a mensagem exibida e retome o mesmo job.
+
+O nível da trilha definido no plano do Codex é aplicado tecnicamente ao WAV auxiliar pelo worker, com ganho fixo e conferência do pico, antes da importação. A faixa continua independente na timeline, enquanto o Resolve faz a normalização da voz. O WAV original permanece preservado.
 
 ### Controle editorial da timeline
 

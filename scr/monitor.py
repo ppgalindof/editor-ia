@@ -76,8 +76,9 @@ def snapshot(control,state,short_started=None):
             status=attempt.get('status')
             outcome='Concluída' if status=='done' else STATES.get(status,status)
             message=f'{LABELS[stage]} — {outcome} ({elapsed(attempt.get("elapsed",finished-started))}).'
-            if status!='done' and attempt.get('attempts')==record.get('attempts') and record.get('error'):
-                message+=f' {brief_error(record["error"])}'
+            error=attempt.get('error') or (record.get('error') if attempt.get('attempts')==record.get('attempts') else None)
+            if status!='done' and error:
+                message+=f' {brief_error(error)}'
             entries.append((finished,'Python local',message))
 
     active_phases=[]
@@ -121,6 +122,14 @@ def snapshot(control,state,short_started=None):
         activity=f'Codex — {PHASE_LABELS[active_phases[-1]]} (tokens em apuração)'
     elif running:
         activity=f'Python local — {activities.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'
+        if active_stage in ('render','shorts'):
+            startup=control/('resolve' if active_stage=='render' else 'shorts')/'startup.local.json'
+            try:
+                if startup.stat().st_mtime>=active_start:
+                    progress=json.loads(startup.read_text(encoding='utf8'))
+                    if progress.get('status')=='starting':
+                        activity=f'Python local — Aguardando inicialização do DaVinci Resolve ({elapsed(progress["elapsed_seconds"])} de {elapsed(progress["timeout_seconds"])})'
+            except (OSError,ValueError,KeyError): pass
     else:
         activity='Aguardando operador' if state.get('status')=='blocked' else 'Nenhuma etapa em execução'
     tokens=totals['input_new']+totals['output_tokens']
