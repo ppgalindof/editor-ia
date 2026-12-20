@@ -1,5 +1,4 @@
 # Gera o executável local, usando PyInstaller do ambiente existente.
-param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Nome='EditorIA')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $base=Join-Path $root '..\transcritor'
@@ -10,10 +9,10 @@ $cache=$env:PYINSTALLER_CONFIG_DIR
 try {
     if (!$env:EDITOR_PYTHON) { $env:PYTHONPATH="$base\.venv\Lib\site-packages;$previous" }
     $env:PYINSTALLER_CONFIG_DIR=Join-Path $root '.local/pyinstaller-cache'
-    & $python -m PyInstaller --noconfirm --onefile --windowed --name $Nome --distpath $root --workpath "$root/.local/launcher-build" --specpath "$root/.local/launcher-build" "$PSScriptRoot/launcher.py"
+    & $python -m PyInstaller --noconfirm --onefile --windowed --name EditorIA --distpath $root --workpath "$root/.local/launcher-build" --specpath "$root/.local/launcher-build" "$PSScriptRoot/launcher.py"
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $test=Join-Path $root ".local/launcher-selftest-$([Guid]::NewGuid().ToString('N')).json"
-    & "$root/$Nome.exe" --self-test $test | Out-Null
+    & "$root/EditorIA.exe" --self-test $test | Out-Null
     if (!(Test-Path -LiteralPath $test)) { throw 'Falha no autoteste do executável.' }
     Get-Content -LiteralPath $test
 } finally {
