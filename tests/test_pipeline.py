@@ -17,7 +17,7 @@ from ambiente import production_environment, powershell
 from catalogo import register,search,approved_path
 from editor import command
 from etapa_ia import validate_schema,read_json,usage_from_events,SCHEMAS
-from pipeline import Job,config,enqueue,run,STAGES,run_stage,exclusive
+from pipeline import Job,config,enqueue,run,STAGES,run_stage,exclusive,stage_outputs
 from fonte import extract, ingest, save_json
 
 
@@ -124,6 +124,27 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'cancelado'):
             run(job)
 
+    def test_local_source_defers_credits(self):
+        source=self.root/'clip.mp4'; source.write_bytes(b'video fixture')
+        enqueue(self.root,'job','Job',file=source,publish=True)
+        job=Job(self.root,'job')
+        with patch('pipeline.probe',return_value=({'codec_type':'video'},{'codec_type':'audio'},5)):
+            run_stage(job,'source',job.read())
+        before=stage_outputs('source',job,job.read())
+        self.assertEqual(set(before),{'midia/job/source.mp4'})
+        self.assertFalse(any(read_json(job.folder/'creditos.json').values()))
+        from youtube import metadata
+        save_json(job.folder/'publicacao.local.json',dict(titulo='Faith',descricao='Fixture',hashtags='#Faith',tags=['faith'],infantil=False,sintetico=False))
+        self.assertEqual(metadata(job.folder,require_credits=False)['snippet']['title'],'Faith')
+        with self.assertRaises(ValueError): metadata(job.folder)
+        with patch('pipeline.command') as upload:
+            with self.assertRaisesRegex(ValueError,'Créditos pendentes'):
+                run_stage(job,'publish',job.read())
+            upload.assert_not_called()
+        save_json(job.folder/'creditos.json',dict(title='Example',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
+        self.assertEqual(stage_outputs('source',job,job.read()),before)
+        self.assertIn('Preacher — Speaker',metadata(job.folder)['snippet']['description'])
+
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
     def test_full_local_reuse_fixture(self):
         with chdir(self.root):
@@ -155,7 +176,7 @@ class PipelineTests(unittest.TestCase):
             command('ffmpeg','-v','error','-f','lavfi','-i','color=size=640x480:color=blue','-frames:v','1','art.jpg')
             save_json(Path('credits.json'),dict(title='Fixture',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
             asset=register(self.root,Path('art.jpg'),title='Faith',author='Fixture',source_url='https://example.org',evidence_url='https://example.org',license='Public domain',tags='faith',approved=True)
-            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),credits=Path('credits.json'),formats=('long','shorts'))
+            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),formats=('long','shorts'),publish=True)
             job=Job(self.root,'structured'); job.folder.mkdir(parents=True)
             rows=[[1,1.4,' Faith'],[1.4,1.8,' comes'],[1.8,2.1,' by'],[2.1,2.5,' hearing'],[2.5,3.1,' the'],[3.1,3.5,' Word.']]
             (job.folder/'transcript.jsonl').write_text(json.dumps(rows)+'\n')
@@ -169,6 +190,14 @@ class PipelineTests(unittest.TestCase):
             for phase,result in inputs.items():
                 job.phase(phase).mkdir(); save_json(job.phase(phase)/f'{phase}.json',result)
             result=run(job)
-            self.assertEqual(result['status'],'ready_local',result)
+            self.assertEqual(result['status'],'blocked',result)
+            self.assertEqual(result['next'],'publish',result)
+            self.assertIn('Créditos pendentes',result['stages']['publish']['error'])
             self.assertEqual(read_json(job.folder/'validacao.local.json')['status'],'passed')
             self.assertEqual(len(read_json(job.folder/'shorts-result.local.json')),1)
+            movie=Path('exports/Structured.mp4'); prior=movie.stat().st_mtime_ns
+            shutil.copy('credits.json',job.folder/'creditos.json')
+            resumed=run(job,resume=True)
+            self.assertEqual(resumed['next'],'publish',resumed)
+            self.assertIn('direitos',resumed['stages']['publish']['error'])
+            self.assertEqual(movie.stat().st_mtime_ns,prior)

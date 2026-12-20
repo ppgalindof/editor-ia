@@ -25,6 +25,7 @@ from montagem_canal import build, parse
 ROOT=Path(__file__).resolve().parents[1]
 DEFAULT=ROOT/'config/pipeline.example.json'
 STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
+CREDIT_FIELDS=('title','preacher','church','preached','source')
 
 
 def stamp(): return datetime.now(UTC).isoformat()
@@ -97,6 +98,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
             raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
     data={'version':'0.5.0-dev','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
+          'credits_deferred':bool(file),
           'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
           'publish':bool(publish),'created_at':stamp(),'status':'queued','stages':{}}
     if dry_run:
@@ -197,6 +199,8 @@ def output_files(stage,job,data):
            'thumbnail':[job.cover(data)],'shorts':[f/'shorts-result.local.json'],
            'qa':[f/'validacao.local.json',f/'qa-mosaic.working.jpg'], 'review':[f/'review.local.json'],
            'publish':[f/'publication-result.local.json']}
+    if stage=='source' and data.get('credits_deferred'):
+        return [f/'source.mp4']
     return paths[stage]
 
 
@@ -239,18 +243,21 @@ def run_stage(job,stage,data):
                     save_json(f/'transcript.local.json',saved)
         elif data.get('file'):
             copy(Path(data['file']),f/'source.mp4')
-            if data.get('credits_file'):
-                copy(Path(data['credits_file']),f/'creditos.json')
-            elif not (f/'creditos.json').exists():
-                save_json(f/'creditos.json',{'title':'','preacher':'','church':'','preached':'','source':''})
+            if not (f/'creditos.json').exists():
+                if data.get('credits_file'):
+                    copy(Path(data['credits_file']),f/'creditos.json')
+                else:
+                    save_json(f/'creditos.json',dict.fromkeys(CREDIT_FIELDS,''))
         else:
             ingest(f,data['url'])
         if data.get('rights_evidence') and not (f/'direitos.local.json').exists():
             save_json(f/'direitos.local.json',{'approved':True,'evidence':data['rights_evidence']})
         video,audio,duration=probe(f/'source.mp4')
         credits=read_json(f/'creditos.json')
-        if not video or not audio or duration<=0 or any(not credits.get(k) for k in ('title','preacher','church','preached','source')):
-            raise Pending('Fonte ou créditos incompletos. Revise os dados oficiais no diretório do job.')
+        if not video or not audio or duration<=0:
+            raise Pending('A gravação não contém vídeo e áudio utilizáveis.')
+        if not data.get('file') and any(not credits.get(k) for k in CREDIT_FIELDS):
+            raise Pending('Créditos incompletos. Revise os dados oficiais no diretório do job.')
     elif stage=='transcript':
         try:
             transcribe(f,cfg['whisper_model'],cfg['whisper_cpu'])
@@ -318,7 +325,7 @@ def run_stage(job,stage,data):
                     result['descricao']+='\n'+credit
             save_json(f/'publicacao.local.json',result)
         from youtube import metadata
-        metadata(f)
+        metadata(f,require_credits=not data.get('credits_deferred'))
     elif stage=='plan':
         v,_,duration=probe(f/'source.mp4')
         fps=Fraction(v['avg_frame_rate'])
@@ -378,8 +385,12 @@ def run_stage(job,stage,data):
                 if not thumbnail.exists():
                     command('ffmpeg','-v','error','-ss',min(1,length/2),'-i',output,'-frames:v','1','-q:v','2',thumbnail)
                 credits=read_json(f/'creditos.json')
+                description='Sermon excerpt.'
+                if credits.get('title'): description=f'Excerpt from {credits["title"]}.'
+                if credits.get('preacher'): description+=f' Preacher: {credits["preacher"]}.'
+                if credits.get('source'): description+=f' Full sermon: {credits["source"]}'
                 made.append({'path':output.relative_to(job.root).as_posix(),'title':segment['title'],'duration':length,
-                             'description':f'Excerpt from {credits["title"]} by {credits["preacher"]}. Full sermon: {credits["source"]}',
+                             'description':description,
                              'cover':thumbnail.relative_to(job.root).as_posix(),
                              'reframe':'central; revisão visual obrigatória','preview':str(mosaic)})
         save_json(f/data.get('shorts_result_name','shorts-result.local.json'),made)
@@ -397,6 +408,12 @@ def run_stage(job,stage,data):
     elif stage=='publish':
         result={'status':'local','published':False}
         if data['publish']:
+            if data.get('credits_deferred'):
+                credits=read_json(f/'creditos.json')
+                if any(not str(credits.get(k) or '').strip() for k in CREDIT_FIELDS):
+                    raise Pending('Créditos pendentes para publicar. Informe os dados da pregação e retome.')
+                from youtube import metadata
+                metadata(f)
             rights=read_json(f/'direitos.local.json') if (f/'direitos.local.json').exists() else {}
             if rights.get('approved') is not True or not str(rights.get('evidence','')).strip():
                 raise Pending('Confirme os direitos de uso da pregação e dos ativos em direitos.local.json.')
@@ -459,6 +476,8 @@ def run(job,dry_run=False,resume=False):
         return {'dry_run':True,'job':status(job),'stages':STAGES,'publish':job.read()['publish']}
     with exclusive(job.root):
         data=job.read()
+        if data.get('file') and 'credits_deferred' not in data and data['stages'].get('source',{}).get('status')!='done':
+            data['credits_deferred']=True
         if resume and job.cancel.exists(): job.cancel.unlink()
         if job.cancel.exists(): raise Pending('Job cancelado; use resume para continuar.')
         data['status']='running'; job.save(data)

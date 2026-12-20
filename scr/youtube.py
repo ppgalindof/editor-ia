@@ -158,7 +158,7 @@ def field(obj, key):
     return value.strip()
 
 
-def metadata(folder):
+def metadata(folder, *, require_credits=True):
     data = read(folder / "publicacao.local.json")
     credits = read(folder / "creditos.json")
     title = field(data, "titulo")
@@ -173,6 +173,8 @@ def metadata(folder):
     lines = [field(data, "descricao"), ""]
     for label, key in [("Preacher", "preacher"), ("Church", "church"), ("Original sermon", "title"),
                        ("Preached", "preached"), ("Full sermon", "source")]:
+        if not require_credits and not str(credits.get(key) or '').strip():
+            continue
         value = field(credits, key)
         if key == "source" and not re.fullmatch(r"https?://[^\s]+", value):
             raise ValueError("Confira a URL pública da pregação.")

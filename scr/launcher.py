@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 from urllib.parse import urlsplit
 from ambiente import production_environment, powershell, executable
 
@@ -19,6 +19,7 @@ JOBS=ROOT/'.local/pipeline/jobs'
 STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
 LABELS=dict(source='Fonte e créditos',transcript='Transcrição',selection='Seleção editorial',direction='Direção artística',metadata='Metadados',plan='Plano',render='Renderização',thumbnail='Thumbnail',shorts='Shorts',qa='Validação técnica',review='Revisão editorial',publish='Entrega e publicação')
 STATES=dict(queued='Na fila',running='Executando',blocked='Pendência',ready_local='Concluído localmente',scheduled='Agendado',canceled='Cancelado',retryable_error='Falha temporária',failed='Falha')
+CREDIT_LABELS={'title':'Título original','preacher':'Pregador','church':'Igreja','preached':'Data da pregação','source':'Link da fonte original'}
 
 
 def slug(value):
@@ -34,24 +35,51 @@ def command(*args):
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
 
 
+class CreditsDialog(simpledialog.Dialog):
+    def __init__(self,parent,credits):
+        self.credits=credits
+        super().__init__(parent,'Créditos para publicação')
+
+    def body(self,frame):
+        ttk.Label(frame,text='A edição está pronta. Informe os créditos para continuar a publicação.').grid(row=0,column=0,columnspan=2,pady=(0,12))
+        self.entries={}
+        for row,(key,label) in enumerate(CREDIT_LABELS.items(),1):
+            ttk.Label(frame,text=label).grid(row=row,column=0,sticky='w',pady=4)
+            value=tk.StringVar(value=self.credits.get(key) or '')
+            entry=ttk.Entry(frame,textvariable=value,width=55); entry.grid(row=row,column=1,sticky='ew',padx=(8,0),pady=4)
+            self.entries[key]=value
+            if row==1: first=entry
+        return first
+
+    def validate(self):
+        values={key:value.get().strip() for key,value in self.entries.items()}
+        if any(not value or '<' in value or '>' in value for value in values.values()) or not re.fullmatch(r'https?://[^\s]+',values['source']):
+            messagebox.showwarning('Créditos','Preencha os cinco campos e informe o link público da pregação.',parent=self)
+            return False
+        return True
+
+    def apply(self):
+        self.result=dict(self.credits,**{key:value.get().strip() for key,value in self.entries.items()})
+
+
 class Launcher:
     def __init__(self,root):
         self.root=root; self.events=queue.Queue(); self.running=False; self.asked=set()
         root.title('Tomoteros — Editor IA'); root.geometry('800x650'); root.minsize(700,570)
         frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True); frame.columnconfigure(1,weight=1)
         ttk.Label(frame,text='Produção Tomoteros',font=('Segoe UI',21,'bold')).grid(row=0,column=0,columnspan=3,sticky='w')
-        ttk.Label(frame,text='Cole o link da pregação no SermonAudio. O Python busca os créditos, baixa o vídeo e inicia a edição.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
+        ttk.Label(frame,text='Selecione um vídeo local ou cole o link da pregação no SermonAudio.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
         self.source=tk.StringVar(); self.name=tk.StringVar(); self.credits=tk.StringVar(); self.rights=tk.StringVar(); self.publish=tk.BooleanVar(value=True); self.job=tk.StringVar()
-        ttk.Label(frame,text='Link da pregação').grid(row=2,column=0,sticky='w',pady=5)
-        entry=ttk.Entry(frame,textvariable=self.source); entry.grid(row=2,column=1,columnspan=2,sticky='ew',padx=(12,0),pady=5); entry.focus_set()
+        ttk.Label(frame,text='Vídeo ou link').grid(row=2,column=0,sticky='w',pady=5)
+        entry=ttk.Entry(frame,textvariable=self.source); entry.grid(row=2,column=1,sticky='ew',padx=(12,0),pady=5); entry.focus_set()
+        ttk.Button(frame,text='Selecionar vídeo…',command=lambda:self.browse(self.source,[('Vídeo','*.mp4 *.mov *.mkv *.webm *.avi'),('Todos','*.*')])).grid(row=2,column=2,padx=(8,0))
         self.advanced=tk.BooleanVar(value=False)
         ttk.Checkbutton(frame,text='Opções avançadas / vídeo local',variable=self.advanced,command=self.toggle_details).grid(row=3,column=0,columnspan=3,sticky='w',pady=5)
         self.details=ttk.Frame(frame); self.details.grid(row=4,column=0,columnspan=3,sticky='ew'); self.details.columnconfigure(1,weight=1)
-        for row,label,var in [(0,'Nome da edição (opcional)',self.name),(1,'Créditos JSON (vídeo local)',self.credits),(2,'Evidência dos direitos',self.rights)]:
+        for row,label,var in [(0,'Nome da edição (opcional)',self.name),(1,'Créditos JSON (opcional)',self.credits),(2,'Evidência dos direitos',self.rights)]:
             ttk.Label(self.details,text=label).grid(row=row,column=0,sticky='w',pady=5)
             ttk.Entry(self.details,textvariable=var).grid(row=row,column=1,columnspan=2 if row!=1 else 1,sticky='ew',padx=(12,0),pady=5)
         ttk.Button(self.details,text='Procurar…',command=lambda:self.browse(self.credits,[('JSON','*.json'),('Todos','*.*')])).grid(row=1,column=2,padx=(8,0))
-        ttk.Button(self.details,text='Selecionar vídeo local',command=lambda:self.browse(self.source,[('Vídeo','*.mp4 *.mov *.mkv *.webm *.avi'),('Todos','*.*')])).grid(row=3,column=0,sticky='w',pady=5)
         self.details.grid_remove()
         ttk.Checkbutton(frame,text='Agendar no YouTube após revisão e confirmação dos direitos',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
         controls=ttk.Frame(frame); controls.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(6,12))
@@ -113,7 +141,7 @@ class Launcher:
 
     def start(self):
         raw=self.source.get().strip().strip('"')
-        if not raw: return messagebox.showwarning('Fonte','Cole o link da pregação no SermonAudio.')
+        if not raw: return messagebox.showwarning('Fonte','Selecione um vídeo local ou cole o link da pregação.')
         url=urlsplit(raw)
         if url.scheme=='https' and url.hostname:
             if url.hostname not in ('sermonaudio.com','www.sermonaudio.com'):
@@ -122,8 +150,6 @@ class Launcher:
         else:
             path=Path(raw)
             if not path.is_file(): return messagebox.showwarning('Fonte','Arquivo não encontrado.')
-            if not self.credits.get().strip():
-                return messagebox.showwarning('Fonte','Para vídeos locais, informe os créditos JSON nas opções avançadas. Se a pregação estiver no SermonAudio, basta colar o link original.')
             source_flag='--file'; base=slug(path.stem); source=str(path.resolve())
         date=datetime.now().strftime('%Y%m%d-%H%M%S')
         identifier=f'job-{base}-{date}'; name=slug(self.name.get()) if self.name.get().strip() else f'{base}-{date}'
@@ -150,6 +176,20 @@ class Launcher:
         identifier=self.job.get()
         if identifier and (ROOT/'midia'/identifier).exists(): os.startfile(ROOT/'midia'/identifier)
 
+    def collect_credits(self,identifier):
+        state=json.loads((JOBS/identifier/'state.json').read_text(encoding='utf8'))
+        error=state.get('stages',{}).get('publish',{}).get('error','')
+        if state.get('status')!='blocked' or not error.startswith('Créditos pendentes para publicar.'):
+            return False
+        path=ROOT/'midia'/identifier/'creditos.json'
+        credits=json.loads(path.read_text(encoding='utf-8-sig'))
+        dialog=CreditsDialog(self.root,credits)
+        if dialog.result is None: return False
+        temp=path.with_suffix('.working.json')
+        temp.write_text(json.dumps(dialog.result,ensure_ascii=False,indent=2),encoding='utf8'); temp.replace(path)
+        self.launch(identifier,[['resume','--job',identifier]])
+        return True
+
     def tick(self):
         identifier=self.job.get(); path=JOBS/identifier/'state.json'
         if identifier and path.exists():
@@ -168,6 +208,7 @@ class Launcher:
             if kind=='log': self.append(value)
             else:
                 self.running=False; self.start_btn.configure(state='normal'); self.resume_btn.configure(state='normal'); self.refresh_jobs()
+                if (JOBS/value/'state.json').is_file() and self.collect_credits(value): continue
                 result=ROOT/'midia'/value/'publication-result.local.json'
                 if result.exists() and value not in self.asked:
                     data=json.loads(result.read_text(encoding='utf8'))

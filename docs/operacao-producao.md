@@ -4,7 +4,7 @@ O Python coordena a fila, as dependências, a transcrição, a compilação do p
 
 ## Iniciar pelo executável
 
-Abra `EditorIA.exe` na raiz do repositório (ou `EditorIA-Link.exe` se a versão anterior estiver aberta), cole o link oficial da pregação no SermonAudio e clique em **Iniciar produção**. O Python obtém os créditos da página, baixa a maior resolução oficial disponível e inicia a fila. Para arquivos locais, abra **Opções avançadas / vídeo local** e selecione um JSON com `title`, `preacher`, `church`, `preached` e `source`. A opção de publicar depende dos direitos de uso documentados e da decisão editorial aprovada. O padrão de programação do vídeo principal continua às 18h de Brasília na primeira data livre.
+Abra `EditorIA.exe` na raiz do repositório (ou `EditorIA-Link.exe` se a versão anterior estiver aberta), selecione o MP4 ou cole o link oficial da pregação no SermonAudio e clique em **Iniciar produção**. O Python obtém o vídeo por link quando disponível. Um vídeo local inicia a edição com os créditos em branco. Se o agendamento estiver habilitado, o aplicativo pede título original, pregador, igreja, data e link da fonte ao chegar à publicação. Os créditos também podem ser fornecidos antes, como JSON opcional nas opções avançadas. A opção de publicar depende dos direitos de uso documentados e da decisão editorial aprovada. O padrão de programação do vídeo principal continua às 18h de Brasília na primeira data livre.
 
 O executável abre a fila sem exigir terminal. Mostra a etapa atual e o erro ou decisão pendente. Use **Retomar job** após resolver a pendência, **Cancelar** para interromper o processo próprio, **Abrir pendências** para os contratos de decisão e **Abrir mídia** para os insumos. O executável deve permanecer na raiz do projeto, pois aciona os scripts e o ambiente Python local. Se a janela for fechada durante a execução, o worker local pode continuar e o estado fica disponível na próxima abertura.
 
@@ -27,8 +27,8 @@ Na raiz, use o mesmo ambiente Python do editor. O arquivo `.local/pipeline-confi
 ./scr/pipeline.ps1 cancel --job exemplo
 ./scr/pipeline.ps1 validate --job exemplo
 
-# Arquivo local com créditos já conferidos.
-./scr/pipeline.ps1 enqueue --job exemplo-local --name Example-Local --file 'C:\Videos\sermon.mp4' --credits 'C:\Videos\creditos.json' --config .local/pipeline-config.json --no-publish
+# Arquivo local. Os créditos podem ser preenchidos depois da edição.
+./scr/pipeline.ps1 enqueue --job exemplo-local --name Example-Local --file 'C:\Videos\sermon.mp4' --config .local/pipeline-config.json --no-publish
 
 # Um worker sequencial, adequado à GPU local.
 ./scr/pipeline.ps1 worker --max-workers 1
@@ -37,7 +37,7 @@ Na raiz, use o mesmo ambiente Python do editor. O arquivo `.local/pipeline-confi
 ./scr/pipeline.ps1 run --job exemplo --dry-run
 ```
 
-`--publish` habilita a etapa do YouTube para um job novo autorizado. Antes de publicar, confirme `midia/<job>/direitos.local.json` com `approved: true` e evidência verificável dos direitos e `review.local.json` com `decision: approved`. O publicador valida pacote, preserva upload privado, capa, agenda e reconciliação já existentes. O campo de evidência do executável registra a comprovação fornecida pelo operador. Não utilize jobs de teste ou reuso de uma edição anterior para publicação.
+`--publish` habilita a etapa do YouTube para um job novo autorizado. Antes de publicar, complete `midia/<job>/creditos.json` com os dados oficiais e confirme `direitos.local.json` com `approved: true` e evidência verificável dos direitos e `review.local.json` com `decision: approved`. A atualização tardia dos créditos de um vídeo local permite retomar a publicação sem repetir a transcrição ou renderização. O publicador valida pacote, preserva upload privado, capa, agenda e reconciliação já existentes. O campo de evidência do executável registra a comprovação fornecida pelo operador. Não utilize jobs de teste ou reuso de uma edição anterior para publicação.
 
 O estado em `.local/pipeline/jobs/<id>/state.json` é atualizado atomicamente. Um lock do worker protege as operações da GPU e o publicador mantém seu lock próprio. Cada etapa persiste hashes de artefatos, versão de código, tempo, tentativas e erros. Um cancelamento preserva checkpoints e encerra a árvore de subprocessos própria. `resume` reutiliza os resultados íntegros. Se um plano já renderizado mudar, use novo ID/nome para preservar o MP4 anterior. O cache de capítulos do renderizador continua válido quando suas entradas e configuração coincidem. O worker em lote percorre jobs na fila ou em retomada, sem invocar o modelo para status.
 
