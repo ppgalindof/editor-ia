@@ -40,14 +40,20 @@ class Launcher:
         root.title('Tomoteros — Editor IA'); root.geometry('800x650'); root.minsize(700,570)
         frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True); frame.columnconfigure(1,weight=1)
         ttk.Label(frame,text='Produção Tomoteros',font=('Segoe UI',21,'bold')).grid(row=0,column=0,columnspan=3,sticky='w')
-        ttk.Label(frame,text='Informe um link do SermonAudio ou um vídeo local para iniciar a fila.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
+        ttk.Label(frame,text='Cole o link da pregação no SermonAudio. O Python busca os créditos, baixa o vídeo e inicia a edição.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
         self.source=tk.StringVar(); self.name=tk.StringVar(); self.credits=tk.StringVar(); self.rights=tk.StringVar(); self.publish=tk.BooleanVar(value=True); self.job=tk.StringVar()
-        for row,label,var in [(2,'Link ou arquivo',self.source),(3,'Nome da edição (opcional)',self.name),(4,'Créditos JSON (opcional)',self.credits),(5,'Evidência dos direitos',self.rights)]:
-            ttk.Label(frame,text=label).grid(row=row,column=0,sticky='w',pady=5)
-            ttk.Entry(frame,textvariable=var).grid(row=row,column=1,columnspan=2 if row in (3,5) else 1,sticky='ew',padx=(12,0),pady=5)
-        ttk.Button(frame,text='Procurar…',command=lambda:self.browse(self.source,[('Vídeo','*.mp4 *.mov *.mkv *.webm *.avi'),('Todos','*.*')])).grid(row=2,column=2,padx=(8,0))
-        ttk.Button(frame,text='Procurar…',command=lambda:self.browse(self.credits,[('JSON','*.json'),('Todos','*.*')])).grid(row=4,column=2,padx=(8,0))
-        ttk.Checkbutton(frame,text='Agendar o vídeo principal após aprovação dos direitos e revisão',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
+        ttk.Label(frame,text='Link da pregação').grid(row=2,column=0,sticky='w',pady=5)
+        entry=ttk.Entry(frame,textvariable=self.source); entry.grid(row=2,column=1,columnspan=2,sticky='ew',padx=(12,0),pady=5); entry.focus_set()
+        self.advanced=tk.BooleanVar(value=False)
+        ttk.Checkbutton(frame,text='Opções avançadas / vídeo local',variable=self.advanced,command=self.toggle_details).grid(row=3,column=0,columnspan=3,sticky='w',pady=5)
+        self.details=ttk.Frame(frame); self.details.grid(row=4,column=0,columnspan=3,sticky='ew'); self.details.columnconfigure(1,weight=1)
+        for row,label,var in [(0,'Nome da edição (opcional)',self.name),(1,'Créditos JSON (vídeo local)',self.credits),(2,'Evidência dos direitos',self.rights)]:
+            ttk.Label(self.details,text=label).grid(row=row,column=0,sticky='w',pady=5)
+            ttk.Entry(self.details,textvariable=var).grid(row=row,column=1,columnspan=2 if row!=1 else 1,sticky='ew',padx=(12,0),pady=5)
+        ttk.Button(self.details,text='Procurar…',command=lambda:self.browse(self.credits,[('JSON','*.json'),('Todos','*.*')])).grid(row=1,column=2,padx=(8,0))
+        ttk.Button(self.details,text='Selecionar vídeo local',command=lambda:self.browse(self.source,[('Vídeo','*.mp4 *.mov *.mkv *.webm *.avi'),('Todos','*.*')])).grid(row=3,column=0,sticky='w',pady=5)
+        self.details.grid_remove()
+        ttk.Checkbutton(frame,text='Agendar no YouTube após revisão e confirmação dos direitos',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
         controls=ttk.Frame(frame); controls.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(6,12))
         self.start_btn=ttk.Button(controls,text='Iniciar produção',command=self.start); self.start_btn.pack(side='left',padx=(0,8))
         self.resume_btn=ttk.Button(controls,text='Retomar job',command=self.resume); self.resume_btn.pack(side='left',padx=(0,8))
@@ -62,6 +68,10 @@ class Launcher:
         self.progress=ttk.Progressbar(frame,maximum=len(STAGES)); self.progress.grid(row=10,column=0,columnspan=3,sticky='ew')
         self.log=tk.Text(frame,height=12,wrap='word',state='disabled',font=('Consolas',10)); self.log.grid(row=11,column=0,columnspan=3,sticky='nsew',pady=(12,0)); frame.rowconfigure(11,weight=1)
         self.refresh_jobs(); root.after(700,self.tick)
+
+    def toggle_details(self):
+        if self.advanced.get(): self.details.grid()
+        else: self.details.grid_remove()
 
     def browse(self,var,types):
         path=filedialog.askopenfilename(filetypes=types)
@@ -82,7 +92,19 @@ class Launcher:
             try:
                 for args in actions:
                     result=command(*args)
-                    self.events.put(('log','\n'.join(filter(None,(result.stdout,result.stderr))) or 'Comando concluído.'))
+                    if result.returncode:
+                        message=result.stderr.strip() or result.stdout.strip() or 'Falha ao executar o comando.'
+                    else:
+                        try:
+                            data=json.loads(result.stdout)
+                            if isinstance(data,dict):
+                                phase=data.get('next'); message=STATES.get(data.get('status'), 'Comando concluído.')
+                                if phase: message+=f' — {LABELS.get(phase,phase)}'
+                                error=data.get('stages',{}).get(phase,{}).get('error')
+                                if error: message+=f'\n{error}'
+                            else: message='Comando concluído.'
+                        except (ValueError,TypeError): message=result.stdout.strip() or 'Comando concluído.'
+                    self.events.put(('log',message))
                     if result.returncode: break
                 self.events.put(('done',identifier))
             except Exception as exc:
@@ -91,7 +113,7 @@ class Launcher:
 
     def start(self):
         raw=self.source.get().strip().strip('"')
-        if not raw: return messagebox.showwarning('Fonte','Informe o link ou escolha um vídeo.')
+        if not raw: return messagebox.showwarning('Fonte','Cole o link da pregação no SermonAudio.')
         url=urlsplit(raw)
         if url.scheme=='https' and url.hostname:
             if url.hostname not in ('sermonaudio.com','www.sermonaudio.com'):
@@ -100,6 +122,8 @@ class Launcher:
         else:
             path=Path(raw)
             if not path.is_file(): return messagebox.showwarning('Fonte','Arquivo não encontrado.')
+            if not self.credits.get().strip():
+                return messagebox.showwarning('Fonte','Para vídeos locais, informe os créditos JSON nas opções avançadas. Se a pregação estiver no SermonAudio, basta colar o link original.')
             source_flag='--file'; base=slug(path.stem); source=str(path.resolve())
         date=datetime.now().strftime('%Y%m%d-%H%M%S')
         identifier=f'job-{base}-{date}'; name=slug(self.name.get()) if self.name.get().strip() else f'{base}-{date}'

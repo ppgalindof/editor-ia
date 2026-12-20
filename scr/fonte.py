@@ -59,7 +59,7 @@ class Page(HTMLParser):
             self.link(text, self.href)
 
     def date(self, text):
-        match = re.match(r'^(?:Data|Date|Preached|Date Preached)\s*:?\s+(.+?\b\d{4})\b', text, re.I)
+        match = re.match(r'^(?:Data|Date|Preached|Date Preached|Recorded)\s*:?\s+(.+?\b\d{4})\b', text, re.I)
         if match:
             self.fields.setdefault('preached', match[1])
 
@@ -166,11 +166,14 @@ def ingest(folder, url, snapshot=None, direct=None, credits_only=False):
         snapshot = folder/'pagina.local.txt'
     if snapshot:
         fields, link = extract(snapshot.read_text(encoding='utf-8-sig'), page)
-    elif not direct and not (existing and old):
+    elif not direct and not (existing and old and all(old.get(k) for k in ('title','preacher','church','preached'))):
         try:
             fields, link = extract(curl(page, '--max-time', 20, '--max-filesize', 4000000), page)
-        except (OSError, ValueError) as exc:
-            raise ValueError(f"Página indisponível ({exc}). Abra Download no navegador e use --pagina.") from exc
+        except (OSError, ValueError):
+            pass
+        if not all(fields.get(k) or old.get(k) for k in ('title','preacher','church','preached')) or (not existing and not credits_only and not link):
+            from fonte_browser import browser_metadata
+            fields, link = browser_metadata(page, extract)
     if link is None and snapshot and not credits_only and not existing and not direct:
         raise ValueError("Confira a captura. Falta um download oficial para esta pregação.")
     credits = {**fields, **{k: v for k, v in old.items() if v}, 'source': page}

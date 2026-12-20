@@ -18,7 +18,7 @@ from catalogo import register,search,approved_path
 from editor import command
 from etapa_ia import validate_schema,read_json,usage_from_events,SCHEMAS
 from pipeline import Job,config,enqueue,run,STAGES,run_stage,exclusive
-from fonte import save_json
+from fonte import extract, ingest, save_json
 
 
 class PipelineTests(unittest.TestCase):
@@ -73,6 +73,21 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(Path(resolved),python)
             self.assertIn(str(base/'.venv/Lib/site-packages'),env['PYTHONPATH'])
             self.assertEqual(Path(powershell()).name.lower(),'powershell.exe')
+
+    def test_link_download_with_browser_fallback(self):
+        url='https://www.sermonaudio.com/sermons/12345'
+        link='https://cloud.sermonaudio.com/media/video/high/12345.mp4?download=true'
+        html=f'<h1>Example Sermon</h1><a href="/speakers/42">Speaker</a><a href="/broadcasters/church">Church</a><tr><td>Recorded</td><td>May 5, 2013</td></tr><a href="{link}">Download 720p Video</a>'
+        fields,selected=extract(html,url)
+        self.assertEqual(selected,link)
+        self.assertEqual(fields['preached'],'May 5, 2013')
+        with patch('fonte.curl',side_effect=ValueError('curl 22: HTTP 403')), \
+             patch('fonte_browser.browser_metadata',return_value=(fields,link)) as browser, \
+             patch('fonte.download') as download:
+            ingest(self.root,url)
+            browser.assert_called_once_with(url,extract)
+            download.assert_called_once_with(self.root,link)
+        self.assertEqual(read_json(self.root/'creditos.json'),dict(fields,source=url))
 
     def test_queue_duplicate_resume_and_no_publish(self):
         enqueue(self.root,'job','Job',from_id='old')

@@ -509,7 +509,7 @@ def run(job,dry_run=False,resume=False):
 
 
 def stage_version(stage):
-    modules={'source':['fonte.py'],'transcript':['editor.py'],'selection':['alinhamento.py','etapa_ia.py'],
+    modules={'source':['fonte.py','fonte_browser.py'],'transcript':['editor.py'],'selection':['alinhamento.py','etapa_ia.py'],
              'direction':['catalogo.py','etapa_ia.py'],'metadata':['youtube.py','etapa_ia.py'],
              'plan':['alinhamento.py','montagem_canal.py'],'render':['montagem_canal.py','graficos.py','movimento.py'],
              'thumbnail':['render-thumbnail.ps1','pipeline-thumbnail.ps1'],'shorts':['shorts.py'],
