@@ -1,0 +1,116 @@
+"""Resumo da fila para a interface, a partir dos checkpoints e métricas locais."""
+from datetime import datetime
+import json
+
+
+STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
+LABELS=dict(source='Fonte e créditos',transcript='Transcrição',selection='Seleção editorial',direction='Direção artística',metadata='Metadados',plan='Plano',render='Renderização',thumbnail='Thumbnail',shorts='Shorts',qa='Validação técnica',review='Revisão editorial',publish='Entrega e publicação')
+STATES=dict(queued='Na fila',running='Executando',blocked='Pendência',ready_local='Concluído localmente',scheduled='Agendado',canceled='Cancelado',retryable_error='Falha temporária',failed='Falha')
+ACTIVITIES=dict(source='Importando e validando a gravação',transcript='Transcrevendo o áudio com Whisper local',
+                selection='Preparando e alinhando a seleção editorial',direction='Consultando o acervo e preparando referências visuais',
+                metadata='Preparando e validando os metadados',plan='Compilando o plano e sincronizando as falas',
+                render='Montando e renderizando o vídeo com FFmpeg',thumbnail='Gerando a capa',
+                shorts='Verificando e processando Shorts solicitados',qa='Verificando vídeo, áudio e prévias',
+                review='Preparando a revisão editorial',publish='Conferindo a entrega e o agendamento')
+PHASES=dict(selection='selection',direction='direction',creative='direction',metadata='metadata',review='review')
+PHASE_LABELS={phase:LABELS[stage] for phase,stage in PHASES.items()}
+PHASE_LABELS['creative']='Direção artística e metadados'
+
+
+def number(value):
+    return f'{value:,}'.replace(',','.')
+
+
+def timestamp(value):
+    if not value: return 0
+    return datetime.fromisoformat(value).timestamp()
+
+
+def elapsed(seconds):
+    seconds=max(0,round(seconds))
+    minutes,seconds=divmod(seconds,60)
+    return f'{minutes}min {seconds:02d}s' if minutes else f'{seconds}s'
+
+
+def brief_error(error):
+    if not error: return ''
+    line=next((line.strip() for line in str(error).splitlines() if line.strip()),'')
+    return line if len(line)<=180 else line[:177]+'...'
+
+
+def file_created(path):
+    stat=path.stat()
+    return getattr(stat,'st_birthtime',stat.st_ctime)
+
+
+def snapshot(control,state):
+    """Reconstruct the stage/CLI history without reading prompts or model output."""
+    entries=[]
+    stages=state.get('stages',{})
+    active_stage=next((stage for stage in STAGES if stages.get(stage,{}).get('status')=='running'),None)
+    active_start=timestamp(stages.get(active_stage,{}).get('started_at'))
+    running=state.get('status')=='running'
+    if state.get('created_at'):
+        entries.append((timestamp(state['created_at']),'Python local','Produção registrada na fila.'))
+    for stage in STAGES:
+        record=stages.get(stage,{})
+        attempts=list(record.get('history',[]))
+        if record.get('started_at') and not any(a.get('attempts')==record.get('attempts') for a in attempts):
+            attempts.append(record)
+        for attempt in attempts:
+            started=timestamp(attempt.get('started_at'))
+            if not started: continue
+            entries.append((started,'Python local',f'{ACTIVITIES[stage]} (tentativa {attempt.get("attempts",1)}).'))
+            finished=timestamp(attempt.get('finished_at'))
+            if not finished or attempt.get('status')=='running': continue
+            status=attempt.get('status')
+            outcome='Concluída' if status=='done' else STATES.get(status,status)
+            message=f'{LABELS[stage]} — {outcome} ({elapsed(attempt.get("elapsed",finished-started))}).'
+            if status!='done' and attempt.get('attempts')==record.get('attempts') and record.get('error'):
+                message+=f' {brief_error(record["error"])}'
+            entries.append((finished,'Python local',message))
+
+    active_phases=[]
+    known=unknown=0
+    totals={'input_new':0,'cached_input_tokens':0,'output_tokens':0}
+    for phase,stage in PHASES.items():
+        directory=control/phase
+        for events in directory.glob('*.events.jsonl'):
+            metrics=events.with_name(events.name.replace('.events.jsonl','.metrics.json'))
+            try:
+                started=file_created(events)
+                usage=json.loads(metrics.read_text(encoding='utf-8-sig')) if metrics.exists() else None
+            except (OSError,ValueError):
+                continue
+            label=PHASE_LABELS[phase]
+            entries.append((started,'Codex',f'{label}: chamada editorial iniciada.'))
+            if usage is None:
+                if running and active_stage==stage and started>=active_start-1:
+                    active_phases.append(phase)
+                else:
+                    unknown+=1
+                continue
+            finished=metrics.stat().st_mtime
+            if usage.get('usage_events'):
+                known+=1
+                for key in totals: totals[key]+=usage.get(key,0)
+                message=(f'{label}: {number(usage.get("input_new",0))} entrada nova, '
+                         f'{number(usage.get("cached_input_tokens",0))} em cache e '
+                         f'{number(usage.get("output_tokens",0))} saída.')
+            else:
+                unknown+=1
+                message=f'{label}: finalizada, tokens não informados pela CLI.'
+            entries.append((finished,'Codex',message))
+
+    if active_phases:
+        activity=f'Codex — {PHASE_LABELS[active_phases[-1]]} (tokens em apuração)'
+    elif running:
+        activity=f'Python local — {ACTIVITIES.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'
+    else:
+        activity='Aguardando operador' if state.get('status')=='blocked' else 'Nenhuma etapa em execução'
+    tokens=totals['input_new']+totals['output_tokens']
+    summary=(f'Codex: {number(tokens)} tokens (entrada nova + saída) · '
+             f'{number(totals["cached_input_tokens"])} em cache · {known} chamada(s) com uso registrado')
+    if active_phases: summary+=f' · {len(active_phases)} em andamento'
+    if unknown: summary+=f' · {unknown} sem uso informado'
+    return sorted(entries),activity,summary

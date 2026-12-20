@@ -12,13 +12,11 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from urllib.parse import urlsplit
 from ambiente import production_environment, powershell, executable
+from monitor import STAGES, LABELS, STATES, snapshot, brief_error
 
 
 ROOT=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1]
 JOBS=ROOT/'.local/pipeline/jobs'
-STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
-LABELS=dict(source='Fonte e créditos',transcript='Transcrição',selection='Seleção editorial',direction='Direção artística',metadata='Metadados',plan='Plano',render='Renderização',thumbnail='Thumbnail',shorts='Shorts',qa='Validação técnica',review='Revisão editorial',publish='Entrega e publicação')
-STATES=dict(queued='Na fila',running='Executando',blocked='Pendência',ready_local='Concluído localmente',scheduled='Agendado',canceled='Cancelado',retryable_error='Falha temporária',failed='Falha')
 CREDIT_LABELS={'title':'Título original','preacher':'Pregador','church':'Igreja','preached':'Data da pregação','source':'Link da fonte original'}
 
 
@@ -65,7 +63,8 @@ class CreditsDialog(simpledialog.Dialog):
 class Launcher:
     def __init__(self,root):
         self.root=root; self.events=queue.Queue(); self.running=False; self.asked=set()
-        root.title('Tomoteros — Editor IA'); root.geometry('800x650'); root.minsize(700,570)
+        self.messages={}; self.displayed_log=None; self.short_job=None
+        root.title('Tomoteros — Editor IA'); root.geometry('900x740'); root.minsize(790,640)
         frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True); frame.columnconfigure(1,weight=1)
         ttk.Label(frame,text='Produção Tomoteros',font=('Segoe UI',21,'bold')).grid(row=0,column=0,columnspan=3,sticky='w')
         ttk.Label(frame,text='Selecione um vídeo local ou cole o link da pregação no SermonAudio.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
@@ -94,7 +93,17 @@ class Launcher:
         self.status=tk.StringVar(value='Pronto para iniciar.')
         ttk.Label(frame,textvariable=self.status,wraplength=740).grid(row=9,column=0,columnspan=3,sticky='w',pady=(12,5))
         self.progress=ttk.Progressbar(frame,maximum=len(STAGES)); self.progress.grid(row=10,column=0,columnspan=3,sticky='ew')
-        self.log=tk.Text(frame,height=12,wrap='word',state='disabled',font=('Consolas',10)); self.log.grid(row=11,column=0,columnspan=3,sticky='nsew',pady=(12,0)); frame.rowconfigure(11,weight=1)
+        self.activity=tk.StringVar(value='Nenhuma etapa em execução')
+        ttk.Label(frame,textvariable=self.activity,font=('Segoe UI',12,'bold'),wraplength=820).grid(row=11,column=0,columnspan=3,sticky='w',pady=(12,4))
+        self.tokens=tk.StringVar(value='Codex: consumo de tokens ainda não registrado')
+        ttk.Label(frame,textvariable=self.tokens,wraplength=820).grid(row=12,column=0,columnspan=3,sticky='w',pady=(0,8))
+        log_frame=ttk.Frame(frame); log_frame.grid(row=13,column=0,columnspan=3,sticky='nsew'); frame.rowconfigure(13,weight=1)
+        log_frame.columnconfigure(0,weight=1); log_frame.rowconfigure(0,weight=1)
+        self.log=tk.Text(log_frame,height=12,wrap='word',state='disabled',font=('Consolas',10),padx=8,pady=8)
+        self.log.grid(row=0,column=0,sticky='nsew')
+        scrollbar=ttk.Scrollbar(log_frame,orient='vertical',command=self.log.yview); scrollbar.grid(row=0,column=1,sticky='ns'); self.log.configure(yscrollcommand=scrollbar.set)
+        self.log.tag_configure('Python local',foreground='#166b40',font=('Consolas',10,'bold'))
+        self.log.tag_configure('Codex',foreground='#205ab0',font=('Consolas',10,'bold'))
         self.refresh_jobs(); root.after(700,self.tick)
 
     def toggle_details(self):
@@ -110,33 +119,38 @@ class Launcher:
         self.jobs['values']=values
         if not self.job.get() and values: self.job.set(values[0])
 
-    def append(self,text):
-        self.log.configure(state='normal'); self.log.insert('end',text+'\n'); self.log.see('end'); self.log.configure(state='disabled')
+    def note(self,identifier,text):
+        self.messages.setdefault(identifier,[]).append((datetime.now().timestamp(),'Python local',text))
+
+    def show_log(self,identifier,entries):
+        lines=sorted([*entries,*self.messages.get(identifier,[])])
+        key=(identifier,lines)
+        if key==self.displayed_log: return
+        self.displayed_log=key
+        self.log.configure(state='normal'); self.log.delete('1.0','end')
+        for at,actor,message in lines:
+            self.log.insert('end',datetime.fromtimestamp(at).strftime('%H:%M:%S')+'  ')
+            self.log.insert('end',actor,actor)
+            self.log.insert('end','  '+message+'\n')
+        self.log.see('end'); self.log.configure(state='disabled')
 
     def launch(self,identifier,actions):
         if self.running: return
         self.running=True; self.job.set(identifier); self.start_btn.configure(state='disabled'); self.resume_btn.configure(state='disabled')
+        if actions[0][0]=='derive-short':
+            self.short_job=identifier; self.note(identifier,'Gerando Short local a partir da edição principal.')
+        elif actions[0][0]=='resume': self.note(identifier,'Retomada solicitada.')
         def task():
             try:
                 for args in actions:
                     result=command(*args)
                     if result.returncode:
-                        message=result.stderr.strip() or result.stdout.strip() or 'Falha ao executar o comando.'
-                    else:
-                        try:
-                            data=json.loads(result.stdout)
-                            if isinstance(data,dict):
-                                phase=data.get('next'); message=STATES.get(data.get('status'), 'Comando concluído.')
-                                if phase: message+=f' — {LABELS.get(phase,phase)}'
-                                error=data.get('stages',{}).get(phase,{}).get('error')
-                                if error: message+=f'\n{error}'
-                            else: message='Comando concluído.'
-                        except (ValueError,TypeError): message=result.stdout.strip() or 'Comando concluído.'
-                    self.events.put(('log',message))
-                    if result.returncode: break
+                        self.events.put(('log',(identifier,brief_error(result.stderr or result.stdout) or 'Falha ao executar o comando.')))
+                        break
+                    if args[0]=='derive-short': self.events.put(('log',(identifier,'Short local concluído.')))
                 self.events.put(('done',identifier))
             except Exception as exc:
-                self.events.put(('log',str(exc))); self.events.put(('done',identifier))
+                self.events.put(('log',(identifier,str(exc)))); self.events.put(('done',identifier))
         threading.Thread(target=task,daemon=True).start()
 
     def start(self):
@@ -166,7 +180,13 @@ class Launcher:
     def cancel(self):
         identifier=self.job.get()
         if identifier and (JOBS/identifier/'state.json').exists():
-            threading.Thread(target=lambda:self.events.put(('log',command('cancel','--job',identifier).stdout)),daemon=True).start()
+            def request():
+                try:
+                    result=command('cancel','--job',identifier)
+                    message='Cancelamento solicitado.' if not result.returncode else result.stderr.strip()
+                except Exception as exc: message=str(exc)
+                self.events.put(('log',(identifier,message)))
+            threading.Thread(target=request,daemon=True).start()
 
     def open_job(self):
         identifier=self.job.get()
@@ -191,22 +211,12 @@ class Launcher:
         return True
 
     def tick(self):
-        identifier=self.job.get(); path=JOBS/identifier/'state.json'
-        if identifier and path.exists():
-            try:
-                state=json.loads(path.read_text(encoding='utf8')); stages=state.get('stages',{})
-                done=sum(r.get('status')=='done' for r in stages.values()); self.progress['value']=done
-                next_stage=next((s for s in STAGES if stages.get(s,{}).get('status')!='done'),None)
-                record=stages.get(next_stage,{}) if next_stage else {}
-                status=state['status']; text=f'{STATES.get(status,status)} — {LABELS.get(next_stage,"Concluído")} ({done}/{len(STAGES)})'
-                if record.get('error'): text+='\n'+record['error']
-                self.status.set(text)
-            except (OSError,ValueError,KeyError): pass
         while True:
             try: kind,value=self.events.get_nowait()
             except queue.Empty: break
-            if kind=='log': self.append(value)
+            if kind=='log': self.note(*value)
             else:
+                if self.short_job==value: self.short_job=None
                 self.running=False; self.start_btn.configure(state='normal'); self.resume_btn.configure(state='normal'); self.refresh_jobs()
                 if (JOBS/value/'state.json').is_file() and self.collect_credits(value): continue
                 result=ROOT/'midia'/value/'publication-result.local.json'
@@ -216,6 +226,24 @@ class Launcher:
                         self.asked.add(value)
                         if messagebox.askyesno('Vídeo programado','Quer criar um Short de até um minuto desta edição?'):
                             self.launch(value,[['derive-short','--job',value]])
+        identifier=self.job.get(); path=JOBS/identifier/'state.json'
+        if identifier and path.exists():
+            try:
+                state=json.loads(path.read_text(encoding='utf8')); stages=state.get('stages',{})
+                done=sum(r.get('status')=='done' for r in stages.values()); self.progress['value']=done
+                next_stage=next((s for s in STAGES if stages.get(s,{}).get('status')!='done'),None)
+                record=stages.get(next_stage,{}) if next_stage else {}
+                status=state['status']; text=f'{STATES.get(status,status)} — {LABELS.get(next_stage,"Concluído")} ({done}/{len(STAGES)})'
+                if record.get('error'): text+='\n'+brief_error(record['error'])
+                self.status.set(text)
+                entries,activity,tokens=snapshot(path.parent,state)
+                if self.short_job==identifier: activity='Python local — Gerando Short'
+                self.activity.set(activity); self.tokens.set(tokens); self.show_log(identifier,entries)
+            except (OSError,ValueError,KeyError): pass
+        else:
+            self.status.set('Criando produção…' if self.running else 'Pronto para iniciar.')
+            self.progress['value']=0; self.activity.set('Python local — Preparando a fila' if self.running else 'Nenhuma etapa em execução')
+            self.tokens.set('Codex: consumo de tokens ainda não registrado'); self.show_log(identifier,[])
         self.root.after(700,self.tick)
 
 

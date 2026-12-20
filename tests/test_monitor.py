@@ -1,0 +1,52 @@
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
+from monitor import snapshot
+
+
+class MonitorTests(unittest.TestCase):
+    def test_local_and_codex_activity_with_reported_tokens(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp)
+            now=datetime.now(timezone.utc)
+            start=(now-timedelta(seconds=1)).isoformat()
+            record={'status':'running','attempts':1,'started_at':start}
+            state={'created_at':start,'status':'running','stages':{'direction':record}}
+            lines,activity,summary=snapshot(control,state)
+            self.assertIn('Python local',activity)
+            self.assertIn('sem tokens do Codex',activity)
+            self.assertIn('0 chamada(s)',summary)
+            directory=control/'creative'; directory.mkdir()
+            events=directory/'creative-01.events.jsonl'; events.touch()
+            lines,activity,summary=snapshot(control,state)
+            self.assertIn('Codex — Direção artística e metadados',activity)
+            self.assertIn('1 em andamento',summary)
+            self.assertEqual(sum(actor=='Codex' for _,actor,_ in lines),1)
+            (directory/'creative-01.metrics.json').write_text(json.dumps({'usage_events':1,'input_new':1200,'cached_input_tokens':8500,'output_tokens':150}),encoding='utf8')
+            lines,activity,summary=snapshot(control,state)
+            self.assertIn('Python local',activity)
+            self.assertIn('1.350 tokens',summary)
+            self.assertIn('8.500 em cache',summary)
+            self.assertEqual(sum(actor=='Codex' for _,actor,_ in lines),2)
+
+    def test_completed_stage_and_interrupted_invocation(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp)
+            now=datetime.now(timezone.utc)
+            start=(now-timedelta(seconds=5)).isoformat()
+            record={'status':'blocked','attempts':1,'started_at':start,'finished_at':now.isoformat(),'elapsed':5,'error':'Aguardando revisão.\nDetalhe extenso'}
+            state={'status':'blocked','stages':{'selection':record}}
+            directory=control/'selection'; directory.mkdir(); (directory/'selection-01.events.jsonl').touch()
+            lines,activity,summary=snapshot(control,state)
+            self.assertEqual(activity,'Aguardando operador')
+            self.assertIn('1 sem uso informado',summary)
+            self.assertTrue(any('Aguardando revisão.' in msg for _,_,msg in lines))
+            self.assertFalse(any('Detalhe extenso' in msg for _,_,msg in lines))
+
+
+if __name__=='__main__': unittest.main()

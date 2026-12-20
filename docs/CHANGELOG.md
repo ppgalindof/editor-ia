@@ -2,6 +2,7 @@
 
 ## Correção da versão 0.5.0-rc1
 
+- Painel do aplicativo com histórico resumido em tempo real, identificação de Python local e Codex, duração por etapa e consumo de tokens reportado pela CLI.
 - O MP4 local inicia a edição sem créditos. O aplicativo solicita os dados oficiais somente na etapa de publicação e permite retomar usando a edição já renderizada.
 - Entrada principal simplificada por link do SermonAudio, com leitura automática da página pública, download oficial e fallback para Microsoft Edge em caso de exigência de navegador. A interface exibe o estado da fila em português.
 - O aplicativo Windows inicia o orquestrador pelo Python local, sem depender do PowerShell 7 no PATH do desktop. A capa usa o PowerShell disponível e a publicação usa diretamente o Python isolado do YouTube.
