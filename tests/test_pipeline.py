@@ -43,6 +43,18 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('+imagem',(folder/'plano.txt').read_text())
         with self.assertRaises(ValueError): validate_schema({'segments':[]},read_json(SCHEMAS/'selection.json'))
 
+    def test_card_anchor_can_use_following_words_without_extending_scene(self):
+        tokens=['Looking','for','Jesus','Christ','this','is','the','second','Jesus','Christ','this','is','the','second']
+        rows=[[[i,i+.25,' '+word] for i,word in enumerate(tokens)]]
+        segments=[{'id':'one','start':0,'end':14,'title':'Hope'}]
+        direction={'scenes':[dict(segment_id='one',start_anchor='Looking for',end_anchor='for Jesus Christ',style='verso',asset_id='',label='TITUS 2:13',size=60,
+                                    lines=[dict(anchor='Looking for',text='Looking for',highlight=False),
+                                           dict(anchor='Jesus Christ this is the second',text='Jesus Christ.',highlight=True)])]}
+        result=compile_plan(self.root,rows,segments,direction,lambda _:None,14,30)
+        self.assertIn('+verso 0.000 3.700 60',result.read_text())
+        self.assertIn('2.000 *Jesus Christ.',result.read_text())
+        with self.assertRaises(ValueError): locate(words(rows),'this is the second',0,14,start_before=3.7)
+
     def test_catalog_rights_and_duplicates(self):
         path=self.root/'painting.jpg'; path.write_bytes(b'painting')
         sha=hashlib.sha256(path.read_bytes()).hexdigest()

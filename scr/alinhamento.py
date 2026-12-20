@@ -22,17 +22,22 @@ def compact(rows):
     return [{'id': f'b{key:03d}', 'text': ''.join(parts).strip()} for key,parts in blocks.items()]
 
 
-def locate(tokens, phrase, start, end, fuzzy=True):
+def locate(tokens, phrase, start, end, fuzzy=True, start_before=None):
     query = normalize(phrase)
     if not query:
         raise ValueError('Âncora vazia.')
     window = [w for w in tokens if start <= w[0] < end]
     values = [w[2] for w in window]
+    # A card's text can use words after its end as disambiguating context.
+    # The matched first word must still occur within the display interval.
+    start_before=end if start_before is None else min(end,start_before)
     matches = [(i, i+len(query), 1.0) for i in range(len(values)-len(query)+1)
-               if values[i:i+len(query)] == query]
+               if window[i][0]<start_before and values[i:i+len(query)] == query]
     if not matches and fuzzy and len(query) >= 5:
         for size in range(max(1,len(query)-1),len(query)+2):
             for i in range(len(values)-size+1):
+                if window[i][0]>=start_before:
+                    continue
                 ratio = SequenceMatcher(None, query, values[i:i+size], autojunk=False).ratio()
                 if ratio >= .90:
                     matches.append((i,i+size,ratio))
@@ -96,7 +101,7 @@ def compile_plan(folder, rows, segments, direction, assets, duration, fps):
             raise ValueError('Cena ilustrada sem ativo aprovado.')
         line_times = []
         for line in scene['lines']:
-            at,_,_ = locate(tokens,line['anchor'],a,b)
+            at,_,_ = locate(tokens,line['anchor'],a,segment['end'],start_before=b)
             label = ('*' if line['highlight'] else '') + line['text']
             if any(c in label for c in '|\n\r{}'):
                 raise ValueError('Texto do cartão contém delimitador inválido.')

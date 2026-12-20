@@ -99,7 +99,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
             raise ValueError('Reuso de plano exige origem local e nome novo de exportação.')
         if publish:
             raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
-    data={'version':'0.6.2','id':identifier,'name':name,'url':canonical(url) if url else None,
+    data={'version':'0.6.3','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
           'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.6.3 — 2026-12-20
+
+- O alinhador de cartões usa o contexto posterior de uma âncora dentro do mesmo trecho quando sua primeira palavra ocorre durante a exibição. Preserva os limites da cena e continua rejeitando referências externas ou ambíguas.
+
 ## 0.6.2 — 2026-12-20
 
 - A inicialização do DaVinci Resolve passa a ser aguardada pelo worker local por até cinco minutos antes de qualquer chamada MCP. Evita o timeout fixo de 60 segundos do lançamento pelo MCP e o consumo de tokens enquanto o aplicativo está carregando. O painel informa a espera local; erros da ferramenta são preservados na mensagem da pendência.

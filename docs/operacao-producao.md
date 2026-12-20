@@ -1,4 +1,4 @@
-# Operação local do Editor IA v0.6.2
+# Operação local do Editor IA v0.6.3
 
 O Python coordena a fila, dependências, transcrição, alinhamento de tempos, relatórios e YouTube. O Codex decide a montagem e opera o Resolve pelo MCP. O worker espera processos e serviços localmente, com logs e checkpoints.
 
