@@ -52,11 +52,20 @@ function Paint-Layer([int]$x,[int]$y,[int]$width,[int]$height,[Drawing.Color]$co
 }
 
 function Paint-Gradient([int]$x,[int]$width,[int]$alphaStart,[int]$alphaEnd,[single]$angle=0) {
-    $rect = [Drawing.Rectangle]::new($x,0,$width,1080)
-    $brush = Add-CanvasResource ([Drawing.Drawing2D.LinearGradientBrush]::new(
-        $rect,[Drawing.Color]::FromArgb($alphaStart,$ink),[Drawing.Color]::FromArgb($alphaEnd,$ink),$angle
-    ))
-    $graphics.FillRectangle($brush,$rect)
+    # Paint individual columns/rows to keep the transparent edge continuous.
+    # GDI+'s gradient brush can leave a visible seam at the rectangle boundary.
+    $vertical = $angle -eq 90
+    $steps = if ($vertical) { 1080 } else { $width }
+    for ($i=0; $i -lt $steps; $i++) {
+        $alpha = [int][Math]::Round($alphaStart + ($alphaEnd-$alphaStart)*$i/[Math]::Max(1,$steps-1))
+        if ($alpha -eq 0) { continue }
+        $brush = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb($alpha,$ink))
+        try {
+            if ($vertical) { $graphics.FillRectangle($brush,$x,$i,$width,1) }
+            else { $graphics.FillRectangle($brush,($x+$i),0,1,1080) }
+        }
+        finally { $brush.Dispose() }
+    }
 }
 
 function Draw-Context([int]$x,[int]$y,[int]$maxWidth) {
@@ -124,7 +133,7 @@ try {
             Paint-Layer 55 51 5 978 $red
             Paint-Layer 115 886 145 3 $gold
             Draw-Context 115 192 680
-            Draw-Headline 'Georgia' Bold 146 106 695 555
+            Draw-Headline 'Georgia' Bold 146 106 620 555
         }
     }
     $encoder = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
