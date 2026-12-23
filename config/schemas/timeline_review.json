@@ -6,6 +6,7 @@
       "enum": [
         "approved",
         "adjust",
+        "targeted_revision",
         "human_review"
       ]
     },

@@ -55,6 +55,7 @@ class EditorialTimelineTests(unittest.TestCase):
     def test_revised_preview_is_approved_before_final_mcp_render(self):
         with TemporaryDirectory() as temp:
             root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
+            old_preview=directory/'preview-01.mp4'; old_preview.write_bytes(b'preserved older composition')
             layout,plan=example(directory); corrected=deepcopy(plan); corrected['cuts'][0]['camera_zoom']=1.08
             settings={'config':dict(config(),max_auto_revisions=1)}
             actions=[]
@@ -75,6 +76,7 @@ class EditorialTimelineTests(unittest.TestCase):
             self.assertEqual(actions[1][1]['project'],actions[2][1]['project'])
             self.assertEqual(actions[1][1]['cuts'][0]['edit']['camera_zoom'],1.08)
             self.assertEqual(read_json(directory/'timeline-approved.local.json')['plan'],corrected)
+            self.assertEqual(old_preview.read_bytes(),b'preserved older composition')
 
     def test_preview_rejection_cannot_render_final(self):
         with TemporaryDirectory() as temp:
@@ -90,3 +92,22 @@ class EditorialTimelineTests(unittest.TestCase):
                 with self.assertRaises(Pending): editorial_render(job,{'config':config()},layout,directory)
             mcp.assert_called_once()
             self.assertFalse(Path(layout['receipt']).exists())
+
+    def test_preview_content_issue_requests_automatic_revision(self):
+        from revisao import pending_targeted
+        with TemporaryDirectory() as temp:
+            root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True); job.folder.mkdir(parents=True)
+            layout,plan=example(directory)
+            data={'config':dict(config(),editorial_mode='codex',max_auto_revisions=1),'status':'blocked','stages':{'render':{'status':'blocked'}}}
+            decisions=[plan,{'decision':'targeted_revision','issues':['Trim dangling word'],'limitations':[],'plan':plan}]
+            def draft(job,data,directory,path,action):
+                self.assertEqual(action,'preview'); request=read_json(path)
+                Path(request['output']).write_bytes(b'fixture'); return {}
+            with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
+                 patch('resolve_edit.dispatch_checked',side_effect=draft) as mcp,patch('resolve_worker.wait_render'), \
+                 patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={}):
+                with self.assertRaises(Pending): editorial_render(job,data,layout,directory)
+            mcp.assert_called_once()
+            self.assertTrue(pending_targeted(job,data))
+            data['revision_count']=1
+            self.assertFalse(pending_targeted(job,data))

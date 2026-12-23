@@ -64,11 +64,29 @@ class ResolveStartupTests(unittest.TestCase):
     def test_unavailable_resolve_does_not_invoke_codex(self):
         with TemporaryDirectory() as temp:
             directory=Path(temp); (directory/'ResolveMCP.exe').touch()
+            manifest=directory/'manifest.json'
+            manifest.write_text('{"receipt":"'+(directory/'receipt.json').as_posix()+'"}',encoding='utf8')
             with patch('resolve_worker.INSTALL',directory), \
                  patch('resolve_worker.connect',side_effect=Pending('starting')), \
                  patch('resolve_worker.time.monotonic',side_effect=[0,300]), \
                  patch('resolve_worker.subprocess.run') as cli:
                 with self.assertRaisesRegex(Pending,'300s'):
-                    dispatch(directory,directory/'manifest.json',{'resolve_startup_timeout_seconds':300})
+                    dispatch(directory,manifest,{'resolve_startup_timeout_seconds':300})
             cli.assert_not_called()
             self.assertEqual(read_json(directory/'startup.local.json')['status'],'timeout')
+
+    def test_python_dispatches_each_cut_without_codex(self):
+        from fonte import save_json
+        with TemporaryDirectory() as temp:
+            directory=Path(temp); manifest=directory/'manifest.json'; receipt=directory/'receipt.json'
+            save_json(manifest,{'project':'Test','receipt':str(receipt),'cuts':[{},{}]})
+            resolve=Mock()
+            def render(*_):
+                save_json(receipt,{'render_id':'test'})
+                return {'render_id':'test'}
+            with patch('resolve_worker.ensure_ready'),patch('resolve_worker.connect',return_value=resolve), \
+                 patch('resolve_native.prepare',return_value={'edited':[]}),patch('resolve_native.edit_cut') as edit, \
+                 patch('resolve_native.render_preview',side_effect=render),patch('resolve_worker.subprocess.run') as cli:
+                self.assertEqual(dispatch(directory,manifest,{},'preview'),{'render_id':'test'})
+                self.assertEqual([call.args[-1] for call in edit.call_args_list],[0,1])
+                cli.assert_not_called()

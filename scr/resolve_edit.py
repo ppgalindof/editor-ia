@@ -13,6 +13,7 @@ from editor import command, preview, transcript, validate
 from etapa_ia import Pending, decide, read_json, validate_schema, SCHEMAS
 from fonte import save_json
 from jsonio import replace_file
+from resolve_native import COMPOSITION_REVISION
 
 
 def apply_plan(layout,plan):
@@ -127,16 +128,14 @@ def ask(job,data,phase,directory,context,images):
 
 
 def dispatch_checked(job,data,directory,manifest_path,action):
-    from pipeline import editorial_budget
     from resolve_worker import dispatch
     record=read_json(manifest_path); receipt=Path(record['receipt'])
     if not receipt.exists():
-        editorial_budget(job,data['config'])
         dispatch(directory,manifest_path,data['config'],action)
-    if not receipt.is_file(): raise Pending('O MCP não confirmou o render da timeline editorial.')
+    if not receipt.is_file(): raise Pending('O Resolve não confirmou o render da timeline editorial.')
     result=read_json(receipt)
     if any(result.get(k)!=record[k] for k in ('project','timeline','output')):
-        raise Pending('O recibo MCP não corresponde à timeline editorial.')
+        raise Pending('O recibo do Resolve não corresponde à timeline editorial.')
     return result
 
 
@@ -154,7 +153,9 @@ def editorial_render(job,data,layout,directory,prefix=''):
     max_revisions=data['config'].get('max_auto_revisions',1)
     for version in range(max_revisions+1):
         draft=apply_plan(layout,plan)
-        stem=f'{prefix}preview-{version+1:02d}'
+        # A native composition fix must not reuse a video or decision made
+        # against the older implementation. The editorial plan stays reusable.
+        stem=f'{prefix}preview-{COMPOSITION_REVISION}-{version+1:02d}'
         path=directory/f'{stem}.manifest.json'; state=directory/f'{stem}.assembly.json'
         receipt=directory/f'{stem}.receipt.json'; output=directory/f'{stem}.mp4'
         if not path.exists() or (not state.exists() and not receipt.exists()):
@@ -186,7 +187,7 @@ def editorial_render(job,data,layout,directory,prefix=''):
             with output.open('rb') as stream: checksum=hashlib.file_digest(stream,'sha256').hexdigest()
             if read_json(report).get('sha256')!=checksum:
                 raise Pending('A prévia validada mudou; preserve a edição e revise o job.')
-        review_dir=job.phase(prefix+f'timeline-review-{version+1:02d}'); review_dir.mkdir(parents=True,exist_ok=True)
+        review_dir=job.phase(prefix+f'timeline-review-{COMPOSITION_REVISION}-{version+1:02d}'); review_dir.mkdir(parents=True,exist_ok=True)
         previews,frames=mosaics(output,select_frames(layout),review_dir,'frame')
         decision=ask(job,data,'timeline_review',review_dir,{'timeline':context,'plan':plan,'technical':read_json(report),'samples':frames},previews)
         if decision['decision']=='approved':
@@ -198,7 +199,12 @@ def editorial_render(job,data,layout,directory,prefix=''):
             save_json(directory/f'{prefix}timeline-approved.local.json',{'preview':str(output),'project':draft['project'],'plan':plan,'review':decision})
             dispatch_checked(job,data,directory,final_path,'render_approved')
             return
+        if decision['decision']=='targeted_revision' and not prefix:
+            save_json(job.folder/'preview-review.local.json',{'decision':'targeted_revision','issues':decision['issues'],
+                      'limitations':decision['limitations'],'preview_images':[str(p.resolve()) for p in previews]})
+            raise Pending('A revisão da prévia solicitou correção editorial dos trechos.')
         if decision['decision']!='adjust' or version>=max_revisions:
-            raise Pending('A prévia da timeline requer revisão humana. Consulte a decisão editorial e retome.')
+            problem=decision['issues'][0] if decision['issues'] else 'A decisão editorial requer avaliação humana.'
+            raise Pending(f'A prévia requer intervenção: {problem}')
         if decision['plan']==plan: raise Pending('O Codex solicitou ajustes sem alterar o plano de edição.')
         plan=decision['plan']

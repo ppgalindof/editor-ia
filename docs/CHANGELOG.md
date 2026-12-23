@@ -9,6 +9,12 @@
 - Validação real iniciada pelo executável: 12 de 12 etapas concluídas, MP4 de 4min17s em 720p validado, capa e agendamento confirmados pelo YouTube. Duas revisões editoriais exigiram novas prévias; o consumo acumulado foi de 433.479 tokens novos e de saída em 17 chamadas CLI. A suíte local registrou 45 testes aprovados e 16 ignorados.
 - O compilador encerra cartões antes do seguinte no mesmo corte, preserva as âncoras das linhas e torna explícita a falta de tempo para exibição. A revisão amostra os dois lados das trocas consecutivas, e uma nova versão pode reutilizar a cópia normalizada da gravação idêntica.
 
+## 0.6.4 — 2026-12-20
+
+- Corrige a chave implícita de opacidade do Fusion que fazia cartões futuros aparecerem desde o primeiro frame. Verifica a invisibilidade fora do intervalo antes de iniciar a prévia.
+- Centraliza as colunas de texto nas coordenadas escolhidas pelo Codex e limita a composição ao espaço disponível, incluindo o painel de texto das ilustrações.
+- Uma implementação de composição corrigida gera novas prévias sem reutilizar a decisão da versão defeituosa. A revisão prévia pode encaminhar correções de seleção ao fluxo de revisão editorial automática, preservando a qualidade e a versão anterior.
+
 ## 0.6.3 — 2026-12-20
 
 - O alinhador de cartões usa o contexto posterior de uma âncora dentro do mesmo trecho quando sua primeira palavra ocorre durante a exibição. Preserva os limites da cena e continua rejeitando referências externas ou ambíguas.

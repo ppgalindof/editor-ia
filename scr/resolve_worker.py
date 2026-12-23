@@ -1,4 +1,4 @@
-"""Dispatch Resolve editorial workloads through Codex MCP and monitor local renders."""
+"""Build editorial timelines with the local Resolve API and monitor renders."""
 from fractions import Fraction
 import hashlib
 import json
@@ -13,7 +13,7 @@ import uuid
 
 from ambiente import executable
 from editor import command, probe, validate
-from etapa_ia import usage_from_events, Pending, read_json
+from etapa_ia import Pending, Retryable, read_json
 from fonte import save_json
 from montagem_canal import parse, score
 
@@ -177,65 +177,38 @@ def manifest(folder,name,output,receipt,project_name,original=None):
 
 
 def dispatch(directory,manifest_path,cfg,action='execute'):
-    """Codex invokes a scoped sequence of native timeline operations through MCP."""
-    mcp=INSTALL/'ResolveMCP.exe'
-    if not mcp.is_file(): raise Pending('Servidor MCP do DaVinci Resolve não encontrado.')
-    ensure_ready(directory,cfg)
-    attempt=1+len(list(directory.glob('resolve-*.events.jsonl')))
-    events=directory/f'resolve-{attempt:02d}.events.jsonl'
-    metrics=directory/f'resolve-{attempt:02d}.metrics.json'
-    data=read_json(manifest_path)
-    steps=[(action,'')]
-    if action=='preview':
-        steps=[('prepare',''),*[('edit_cut',f', {i}') for i in range(len(data['cuts']))],('render_preview','')]
-    scripts=[f'import sys\nsys.path.insert(0,{str(ROOT/"scr")!r})\n'
-             f'from resolve_native import {operation}\nresult={operation}(resolve,{str(manifest_path.resolve())!r}{extra})'
-             for operation,extra in steps]
-    prompt=('Use the local davinci_resolve MCP to carry out the approved editorial timeline operations below. '
-            'Resolve is already running and its local scripting API has responded. '
-            'Call run_script_unsafe separately with timeout 60 for each script, in order. Stop on an actual error. '
-            'Each cut is an independent checkpoint. '
-            'Do not modify scripts, use shell commands, inspect unrelated files, upload or publish. '
-            'Return the real result and do not wait on the render.\n'+
-            '\n\n'.join(f'STEP {i+1}:\n{script}' for i,script in enumerate(scripts)))
-    args=[executable('codex'),'--ask-for-approval','never','exec','--sandbox','read-only','--skip-git-repo-check',
-          '--ephemeral','--ignore-user-config','--json','-C',str(directory.resolve()),
-          '-c','mcp_servers.davinci_resolve.command='+json.dumps(str(mcp)),
-          '-c','mcp_servers.davinci_resolve.enabled_tools=["run_script_unsafe"]',
-          '-c','mcp_servers.davinci_resolve.tools.run_script_unsafe.approval_mode="approve"','-']
-    with events.open('w',encoding='utf8') as output:
-        try:
-            result=subprocess.run(args,input=prompt,stdout=output,stderr=subprocess.PIPE,encoding='utf8',
-                                  timeout=cfg['editorial_timeout_seconds'],cwd=directory)
-        except subprocess.TimeoutExpired:
-            result=None
-        finally:
-            save_json(metrics,usage_from_events(events))
-    completed=False; called=False; tool_error=None
-    with events.open(encoding='utf8') as stream:
-        for line in stream:
-            try: event=json.loads(line)
-            except json.JSONDecodeError: continue
-            item=event.get('item',{})
-            if item.get('type')=='mcp_tool_call' and item.get('tool') in ('run_script_unsafe','launch_resolve'):
-                if item.get('tool')=='run_script_unsafe': called=True
-                if event.get('type')=='item.completed':
-                    if item.get('tool')=='run_script_unsafe' and item.get('status')=='completed': completed=True
-                    for content in (item.get('result') or {}).get('content',[]):
-                        message=content.get('text','')
-                        try: response=json.loads(message)
-                        except (ValueError,TypeError):
-                            if isinstance(message,str) and message.lstrip().lower().startswith('error:'):
-                                tool_error=message.strip()
-                            continue
-                        if isinstance(response,dict) and response.get('error'):
-                            tool_error=str(response['error']).strip().splitlines()[-1]
-                    if item.get('error'): tool_error=str(item['error'])
-    if called and Path(data['receipt']).is_file(): return
-    if tool_error: raise Pending(f'O MCP do Resolve interrompeu a operação: {tool_error}')
-    if result is None or result.returncode: raise Pending('Codex não concluiu a chamada MCP do Resolve. Consulte os eventos locais.')
-    if not completed: raise Pending('A chamada MCP do Resolve não foi confirmada pelo Codex. Consulte os eventos locais.')
+    """Build the approved timeline directly through Resolve's local Python API."""
+    from resolve_native import prepare,edit_cut,render_preview,render_approved,execute
 
+    data=read_json(manifest_path)
+    receipt=Path(data['receipt'])
+    if receipt.is_file():
+        return read_json(receipt)
+    ensure_ready(directory,cfg)
+    resolve=connect()
+    progress=directory/'assembly-progress.local.json'
+    manifest_path=str(manifest_path.resolve())
+    try:
+        if action=='preview':
+            total=len(data['cuts'])
+            completed=prepare(resolve,manifest_path)
+            save_json(progress,{'status':'assembling','completed':len(completed['edited']),'total':total})
+            for index in range(total):
+                edit_cut(resolve,manifest_path,index)
+                save_json(progress,{'status':'assembling','completed':index+1,'total':total})
+            result=render_preview(resolve,manifest_path)
+        elif action=='render_approved':
+            result=render_approved(resolve,manifest_path)
+        elif action=='execute':
+            result=execute(resolve,manifest_path)
+        else:
+            raise ValueError(f'Operação Resolve desconhecida: {action}')
+    except RuntimeError as exc:
+        raise Retryable(f'Falha durante a montagem local do Resolve: {exc}') from exc
+    save_json(progress,{'status':'render_started','project':data['project']})
+    if not receipt.is_file():
+        raise Pending('Resolve não confirmou o início da renderização.')
+    return result
 
 def wait_render(job,receipt,progress_path=None):
     resolve=connect(); pm=resolve.GetProjectManager(); project=pm.GetCurrentProject()
@@ -288,7 +261,7 @@ def build(job,data):
         layout=manifest(folder,name,temporary,receipt,project_name,original)
         manifest_path=directory/'manifest.json'; save_json(manifest_path,layout)
         dispatch(directory,manifest_path,data['config'])
-        if not receipt.exists(): raise Pending('O MCP não confirmou o início do render no Resolve. Consulte os eventos e retome.')
+        if not receipt.exists(): raise Pending('O Resolve não confirmou o início do render. Consulte o log da etapa.')
     record=read_json(receipt)
     if Path(record['output']).resolve()!=temporary.resolve(): raise Pending('Destino de render Resolve divergente.')
     wait_render(job,record)
@@ -308,8 +281,6 @@ def build_short(job,data,name,segment,phrase,output):
     directory=job.phase('shorts'); directory.mkdir(exist_ok=True)
     receipt=directory/f'{name}.receipt.json'; temporary=output.with_name(output.stem+'.working.mp4')
     if not receipt.exists():
-        from pipeline import editorial_budget
-        editorial_budget(job,data['config'])
         # Render the opening card and portrait crop in Fusion, from the same source.
         card={'start':0,'end':min(count,round(3*fps)),'label':'','rows':[{'frame':0,'text':phrase}],'size':52,'style':'destaque'}
         cut={'title':segment['title'],'in_frame':start,'out_frame':end,'frames':count,'timeline_frame':0,
@@ -324,7 +295,7 @@ def build_short(job,data,name,segment,phrase,output):
             editorial_render(job,data,layout,directory,prefix=f'short-{name.rsplit("-",1)[-1]}-')
         else:
             manifest_path=directory/f'{name}.manifest.json'; save_json(manifest_path,layout); dispatch(directory,manifest_path,data['config'])
-        if not receipt.exists(): raise Pending('O MCP não confirmou o início do render do Short.')
+        if not receipt.exists(): raise Pending('O Resolve não confirmou o início do render do Short.')
     record=read_json(receipt)
     if Path(record['output']).resolve()!=temporary.resolve(): raise Pending('Destino do Short divergente.')
     wait_render(job,record,directory/f'{name}.progress.json')

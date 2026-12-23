@@ -4,6 +4,9 @@ from pathlib import Path
 import math
 
 
+COMPOSITION_REVISION='r2'
+
+
 def save(path,data):
     path=Path(path); temp=path.with_suffix('.working.json')
     temp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8'); temp.replace(path)
@@ -28,10 +31,18 @@ def animate(comp,tool,key,values):
 
 def opacity(comp,merge,start,end,limit,fade_in=7,fade_out=7):
     fade_in=min(fade_in,max(0,(end-start-1)//2)); fade_out=min(fade_out,max(0,(end-start-1)//2))
-    keys=[(start,0),(start+fade_in,1),(max(start,end-fade_out-1),1),(end,0)]
+    # Connecting a BezierSpline to Blend creates an implicit frame-zero key
+    # with value 1. Always overwrite that key, even for a late graphic.
+    keys=[(0,0),(start,0),(start+fade_in,1),(max(start,end-fade_out-1),1),(end,0)]
     if start>0: keys.insert(0,(start-1,0))
     if end<limit-1: keys.append((limit-1,0))
     animate(comp,merge,'Blend',keys)
+    outside=[]
+    if start>0: outside.extend((0,start//2,start-1))
+    if end<limit: outside.extend((end,(end+limit-1)//2,limit-1))
+    for frame in set(outside):
+        check(abs(float(merge.GetInput('Blend',frame)))<1e-5,
+              f'Fusion deixou {merge.Name} visível fora do intervalo {start}–{end}, no frame {frame}.')
 
 
 def merge(comp,background,foreground,**inputs):
@@ -48,20 +59,31 @@ def mask_rectangle(comp,center,width,height,soft=0):
     return node(comp,'RectangleMask',Center={1:center[0],2:center[1]},Width=width,Height=height,SoftEdge=soft)
 
 
-def text_node(comp,width,height,line,x,y,size,color,italic=False,reference=False):
+def text_node(comp,width,height,line,x,y,size,color,italic=False,reference=False,centered=False):
     return node(comp,'TextPlus',UseFrameFormatSettings=0,Width=width,Height=height,
                 StyledText=line,Font='Georgia' if not reference else 'Bahnschrift',
                 Style='Italic' if italic else 'Regular',Size=size/1080,
-                Center={1:x,2:y},HorizontalLeftCenterRight=-1,VerticalTopCenterBottom=0,
+                Center={1:x,2:y},HorizontalLeftCenterRight=0 if centered else -1,VerticalTopCenterBottom=0,
                 Red1=color[0],Green1=color[1],Blue1=color[2],Alpha1=1)
 
 
-def card(comp,base,entry,width,height,origin,limit,fade=False):
+def card(comp,base,entry,width,height,origin,limit,text_right=1.0):
     start=max(0,entry['start']-origin); end=min(limit,entry['end']-origin)
     if end<=start: return base
     style=entry['style']; edit=entry.get('edit'); size=edit['size'] if edit else entry['size']
     x,y={'imagem':(110,330),'rodape':(112,855),'destaque':(205,480),'verso':(135,445)}[style]
-    if edit: x,y=edit['x']*1920,edit['y']*1080
+    space=(650 if style=='imagem' else 1450)*min(1,(width/height)/(16/9))
+    if edit:
+        # The editor supplies the center of the text column, rather than its
+        # left edge. Fit that column within the occupied panel and safe area.
+        ref_width=1080*width/height
+        left,right=.04,max(.12,text_right-.04)
+        max_space=(right-left)*ref_width
+        space=min(space,max_space)
+        longest=max((len(row['text'].lstrip('*')) for row in entry['rows']),default=1)
+        half=min(space,max(longest*size*.58,len(entry['label'])*38*.58))/(2*ref_width)
+        center=min(right-half,max(left+half,edit['x']))
+        x,y=center*1920,edit['y']*1080
     rise,fall=(edit['fade_in'],edit['fade_out']) if edit else (7,7)
     dark=(.055,.05,.045); ivory=(.95,.90,.82); gold=(.85,.67,.39)
     if style!='imagem':
@@ -69,20 +91,19 @@ def card(comp,base,entry,width,height,origin,limit,fade=False):
         if style=='rodape': shade.EffectMask=mask_rectangle(comp,(.5,.2),1.1,.4,.025)
         layer=merge(comp,base,shade); opacity(comp,layer,start,end,limit,rise,fall); base=layer
     if entry['label']:
-        label=text_node(comp,width,height,entry['label'],x/1920,1-(y-125)/1080,38,gold,reference=True)
+        label=text_node(comp,width,height,entry['label'],x/1920,1-(y-125)/1080,38,gold,reference=True,centered=bool(edit))
         layer=merge(comp,base,label); opacity(comp,layer,start,end,limit,rise,fall); base=layer
     line=solid(comp,width,height,gold)
-    line.EffectMask=mask_rectangle(comp,((x+72)/1920,1-(y-68)/1080),145/1920,4/1080)
+    line.EffectMask=mask_rectangle(comp,((x if edit else x+72)/1920,1-(y-68)/1080),145/1920,4/1080)
     layer=merge(comp,base,line); opacity(comp,layer,start,end,limit,rise,fall); base=layer
     for index,row in enumerate(entry['rows']):
         at=max(start,row['frame']-origin)
         if at>=end: continue
         highlight=row['text'].startswith('*')
         line_text=row['text'].lstrip('*')
-        space=(650 if style=='imagem' else 1450)*min(1,(width/height)/(16/9))
-        space=min(space, max(1,1824-x))
+        if not edit: space=min(space,max(1,1824-x))
         fit=min(size,max(18,round(space/max(1,len(line_text))/.58)))
-        word=text_node(comp,width,height,line_text,x/1920,1-(y+index*size*1.22)/1080,fit,gold if highlight else ivory,highlight)
+        word=text_node(comp,width,height,line_text,x/1920,1-(y+index*size*1.22)/1080,fit,gold if highlight else ivory,highlight,centered=bool(edit))
         layer=merge(comp,base,word); opacity(comp,layer,at,end,limit,rise,fall); base=layer
     return base
 
@@ -109,7 +130,7 @@ def plate(comp,base,entry,width,height,limit):
         fraction=art_width/width
         image_layer.EffectMask=mask_rectangle(comp,(1-fraction/2,.5),fraction+.10,1.25,.08)
     for entry_card in entry['cards']:
-        image_layer=card(comp,image_layer,entry_card,width,height,0,limit)
+        image_layer=card(comp,image_layer,entry_card,width,height,0,limit,text_right=1-art_width/width)
     rise,fall=(edit['fade_in'],edit['fade_out']) if edit else (14,14)
     result=merge(comp,base,image_layer); opacity(comp,result,start,end,limit,rise,fall)
     return result
