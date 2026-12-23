@@ -67,9 +67,16 @@ def select_frames(layout,source=False):
         if not source:
             for plate in cut['plates']:
                 frames.add(origin+(plate['start']+plate['end'])//2)
-            for card in [*cut['cards'],*(c for plate in cut['plates'] for c in plate['cards'])]:
+            cards=[*cut['cards'],*(c for plate in cut['plates'] for c in plate['cards'])]
+            for card in cards:
                 last=max((row['frame'] for row in card['rows']),default=card['start'])
                 frames.add(origin+min(length-1,max(card['start'],(last+card['end'])//2)))
+            ordered=sorted(cards,key=lambda card:card['start'])
+            for outgoing,incoming in zip(ordered,ordered[1:]):
+                if outgoing['end']==incoming['start']:
+                    boundary=incoming['start']
+                    frames.add(origin+max(outgoing['start'],boundary-12))
+                    frames.add(origin+min(incoming['end']-1,boundary+12))
     return [round(float(frame/rate),3) for frame in sorted(frames)]
 
 

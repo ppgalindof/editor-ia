@@ -110,10 +110,11 @@ def compile_plan(folder, rows, segments, direction, assets, duration, fps):
             label = ('*' if line['highlight'] else '') + line['text']
             if any(c in label for c in '|\n\r{}'):
                 raise ValueError('Texto do cartão contém delimitador inválido.')
-            line_times.append(f'{at:.3f} {label}')
+            line_times.append((at,label))
         label = scene['label']
         if any(c in label for c in '|\r\n{}'):
             raise ValueError('Rótulo inválido.')
+        target_name=None
         if identifier:
             source = assets(identifier)
             target = folder / (identifier + source.suffix.lower())
@@ -121,14 +122,26 @@ def compile_plan(folder, rows, segments, direction, assets, duration, fps):
                 shutil.copy2(source,target)
             elif target.read_bytes()!=source.read_bytes():
                 raise ValueError('Ativo local diferente da versão aprovada.')
-            grouped[segment['id']].append(f'@ {a:.3f} {b:.3f} {target.name}')
+            target_name=target.name
         size = min(scene['size'], max_card_size(style, len(line_times)))
-        grouped[segment['id']].append(f'+{style} {a:.3f} {b:.3f} {size} {label} | ' + ' | '.join(line_times))
+        grouped[segment['id']].append(dict(start=a,end=b,style=style,size=size,label=label,
+                                           rows=line_times,asset=target_name))
     lines=[]
     for segment in segments:
         title=segment['title'].replace('\r',' ').replace('\n',' ')
         lines.append(f'> {segment["start"]:.3f} {segment["end"]:.3f} {title}')
-        lines.extend(grouped[segment['id']])
+        scenes=sorted(grouped[segment['id']],key=lambda scene:scene['start'])
+        for index,scene in enumerate(scenes):
+            a,b=scene['start'],scene['end']
+            if index+1<len(scenes):
+                b=min(b,scenes[index+1]['start'])
+            if b<=a or any(round(at*fps)>=round(b*fps) for at,_ in scene['rows']):
+                raise ValueError(f'Tempo insuficiente para exibir as linhas do cartão {scene["label"] or scene["style"]} '
+                                 f'em {segment["id"]}. Revise as âncoras antes de montar.')
+            if scene['asset']:
+                lines.append(f'@ {a:.3f} {b:.3f} {scene["asset"]}')
+            labels=' | '.join(f'{at:.3f} {label}' for at,label in scene['rows'])
+            lines.append(f'+{scene["style"]} {a:.3f} {b:.3f} {scene["size"]} {scene["label"]} | {labels}')
     target=folder/'plano.txt'
     content='\n'.join(lines)+'\n'
     if target.exists() and target.read_text(encoding='utf-8-sig') != content:

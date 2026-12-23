@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -6,7 +7,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from etapa_ia import Pending, read_json
-from resolve_worker import ensure_ready, dispatch, letterbox_crop
+from resolve_worker import ensure_ready, dispatch, letterbox_crop, resolve_source
 
 
 class ResolveStartupTests(unittest.TestCase):
@@ -21,6 +22,22 @@ class ResolveStartupTests(unittest.TestCase):
         with patch('resolve_worker.executable',return_value='ffmpeg'), \
              patch('resolve_worker.subprocess.run',side_effect=[crop,full,crop]):
             self.assertIsNone(letterbox_crop(Path('source.mp4'),video,420))
+
+    def test_revision_reuses_conformed_source_with_same_source_digest(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp); original=root/'original'; revision=root/'revision'
+            original.mkdir(); revision.mkdir()
+            (revision/'source.mp4').write_bytes(b'source')
+            digest=hashlib.sha256(b'source').hexdigest()[:16]
+            name=f'source-resolve-v2-{digest}.mp4'
+            (original/name).write_bytes(b'conformed')
+            video={'width':720,'height':480,'avg_frame_rate':'25/1','r_frame_rate':'25/1'}
+            conformed={'width':1280,'height':720,'avg_frame_rate':'30/1'}
+            with patch('resolve_worker.probe',side_effect=[(video,{'codec_name':'aac'},10),(conformed,{},10)]), \
+                 patch('resolve_worker.command') as ffmpeg:
+                path,_,_=resolve_source(revision,original)
+            self.assertEqual(path.read_bytes(),b'conformed')
+            ffmpeg.assert_not_called()
 
     def test_slow_startup_is_waited_for_before_using_codex(self):
         with TemporaryDirectory() as temp:

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -104,7 +105,7 @@ def letterbox_crop(source,video,duration):
     return None
 
 
-def resolve_source(folder):
+def resolve_source(folder,original=None):
     source=folder/'source.mp4'; video,audio,duration=probe(source)
     fps=Fraction(video['avg_frame_rate'])
     if not audio or video.get('color_transfer') in ('smpte2084','arib-std-b67'):
@@ -117,6 +118,10 @@ def resolve_source(folder):
     with source.open('rb') as handle:
         digest=hashlib.file_digest(handle,'sha256').hexdigest()[:16]
     target=folder/f'source-resolve-v2-{digest}.mp4'
+    if not target.exists() and original and (original/target.name).is_file():
+        temporary=target.with_suffix('.working.mp4')
+        shutil.copy2(original/target.name,temporary)
+        temporary.replace(target)
     if not target.exists():
         width,height=(1920,1080) if video['height']>=1080 else (1280,720)
         temporary=target.with_suffix('.working.mp4')
@@ -134,8 +139,8 @@ def resolve_source(folder):
     return target,video,duration
 
 
-def manifest(folder,name,output,receipt,project_name):
-    source,video,duration=resolve_source(folder)
+def manifest(folder,name,output,receipt,project_name,original=None):
+    source,video,duration=resolve_source(folder,original)
     fps=Fraction(video['avg_frame_rate'])
     width,height=(1920,1080) if video['height']>=1080 else (1280,720)
     cuts,titles,plates=parse(folder,duration,fps)
@@ -272,14 +277,15 @@ def build(job,data):
     temporary=target.with_name(target.stem+'.working.mp4')
     directory=job.phase('resolve'); directory.mkdir(exist_ok=True)
     receipt=directory/'receipt.json'
+    original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
     if data['config'].get('resolve_editorial') and not receipt.exists():
         from resolve_edit import editorial_render
-        layout=manifest(folder,name,temporary,receipt,f'Tomoteros-{name[:55]}-{uuid.uuid4().hex[:8]}')
+        layout=manifest(folder,name,temporary,receipt,f'Tomoteros-{name[:55]}-{uuid.uuid4().hex[:8]}',original)
         editorial_render(job,data,layout,directory)
     if not receipt.exists():
         if temporary.exists(): temporary.replace(temporary.with_name(temporary.stem+'-'+uuid.uuid4().hex[:8]+'.partial.mp4'))
         project_name=f'Tomoteros-{name[:55]}-{uuid.uuid4().hex[:8]}'
-        layout=manifest(folder,name,temporary,receipt,project_name)
+        layout=manifest(folder,name,temporary,receipt,project_name,original)
         manifest_path=directory/'manifest.json'; save_json(manifest_path,layout)
         dispatch(directory,manifest_path,data['config'])
         if not receipt.exists(): raise Pending('O MCP não confirmou o início do render no Resolve. Consulte os eventos e retome.')
@@ -295,7 +301,8 @@ def build(job,data):
 
 def build_short(job,data,name,segment,phrase,output):
     from shorts import validate_short
-    source,video,_=resolve_source(job.folder); fps=Fraction(video['avg_frame_rate'])
+    original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
+    source,video,_=resolve_source(job.folder,original); fps=Fraction(video['avg_frame_rate'])
     start,end=round(segment['start']*fps),round(segment['end']*fps); count=end-start
     if count<=0 or count>60*fps: raise Pending('Duração de Short inválida.')
     directory=job.phase('shorts'); directory.mkdir(exist_ok=True)

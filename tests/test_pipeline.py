@@ -25,6 +25,28 @@ class PipelineTests(unittest.TestCase):
     def setUp(self):
         tmp=TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.root=Path(tmp.name)
 
+    def test_compiler_serializes_overlapping_cards(self):
+        rows=[[[1,2,' Alpha'],[3,4,' Beta'],[6,7,' Gamma'],[8,9,' Later'],[10,11,' Delta']]]
+        segments=[dict(id='one',start=0,end=12,title='Reading')]
+        first=dict(segment_id='one',start_anchor='Alpha',end_anchor='Later',style='verso',asset_id='',
+                   label='Verse 1',size=60,lines=[dict(anchor='Alpha',text='Alpha',highlight=False),
+                                                  dict(anchor='Beta',text='Beta',highlight=True)])
+        second=dict(segment_id='one',start_anchor='Gamma',end_anchor='Delta',style='verso',asset_id='',
+                    label='Verse 2',size=60,lines=[dict(anchor='Gamma',text='Gamma',highlight=False)])
+        compile_plan(self.root,rows,segments,{'scenes':[first,second]},lambda _:None,12,30)
+        from montagem_canal import parse
+        _,cards,_=parse(self.root,12)
+        self.assertEqual(cards[0][0][1],cards[0][1][0])
+        self.assertEqual(cards[0][0][3][-1][0],3)
+        from resolve_edit import select_frames
+        layout={'rate':'30','cuts':[{'in_frame':0,'timeline_frame':0,'frames':360,
+                                   'plates':[],'cards':[{'start':20,'end':170,'rows':[{'frame':90}]},
+                                                        {'start':170,'end':330,'rows':[{'frame':180}]}]}]}
+        self.assertTrue({round(158/30,3),round(182/30,3)}<=set(select_frames(layout)))
+        first['lines'][-1]['anchor']='Later'
+        with self.assertRaisesRegex(ValueError,'Tempo insuficiente'):
+            compile_plan(self.root,rows,segments,{'scenes':[first,second]},lambda _:None,12,30)
+
     def test_anchors_and_compiler(self):
         rows=[[[1,1.3,' God'],[1.3,1.6,' calls'],[1.6,1.9,' every'],[1.9,2.1,' sinner'],[2.1,2.4,' to'],[2.4,2.8,' repentance.']]]
         self.assertEqual(compact(rows)[0]['id'],'b000')

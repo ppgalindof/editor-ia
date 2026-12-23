@@ -7,6 +7,7 @@
 - Limita as margens dos cortes às pausas entre palavras, ajusta cartões à área disponível e aceita a união de trechos consecutivos sobrepostos sem alterar a ordem editorial.
 - O painel acompanha uma revisão em andamento inclusive após ser reaberto e apresenta o motivo da pendência editorial. A normalização remove barras pretas embutidas quando três amostras confirmam uma área ativa próxima de 16:9.
 - Validação real iniciada pelo executável: 12 de 12 etapas concluídas, MP4 de 4min17s em 720p validado, capa e agendamento confirmados pelo YouTube. Duas revisões editoriais exigiram novas prévias; o consumo acumulado foi de 433.479 tokens novos e de saída em 17 chamadas CLI. A suíte local registrou 45 testes aprovados e 16 ignorados.
+- O compilador encerra cartões antes do seguinte no mesmo corte, preserva as âncoras das linhas e torna explícita a falta de tempo para exibição. A revisão amostra os dois lados das trocas consecutivas, e uma nova versão pode reutilizar a cópia normalizada da gravação idêntica.
 
 ## 0.6.3 — 2026-12-20
 
