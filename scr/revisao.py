@@ -19,6 +19,35 @@ def pending_targeted(job,data):
             and review.is_file() and read_json(review)['decision']=='targeted_revision')
 
 
+def validate_revision_selection(segments, corrected):
+    # Adjacent cuts that already cover a continuous source range can be
+    # merged. Preserve the original presentation order, including hooks.
+    ranges=[]
+    for segment in segments:
+        start,end=segment['start'],segment['end']
+        if ranges and ranges[-1][0]<=start<=ranges[-1][1]+.03:
+            ranges[-1]=(ranges[-1][0],max(ranges[-1][1],end))
+        else:
+            ranges.append((start,end))
+    if not corrected:
+        raise Pending('A correção não contém trechos selecionados.')
+    index=0
+    previous_end=None
+    for segment in corrected:
+        while index<len(ranges) and not (
+                ranges[index][0]-.5<=segment['start']<segment['end']<=ranges[index][1]+.5):
+            index+=1
+            previous_end=None
+        if index==len(ranges):
+            raise Pending('A correção ultrapassa os trechos originais ou altera sua ordem; exige revisão humana.')
+        if previous_end is not None and segment['start']<previous_end-.03:
+            raise Pending('A correção proposta contém cortes sobrepostos ou fora de ordem.')
+        previous_end=segment['end']
+    chronological=sorted(corrected,key=lambda s:s['start'])
+    if any(b['start']<a['end']-.03 for a,b in zip(chronological,chronological[1:])):
+        raise Pending('A correção proposta contém cortes sobrepostos.')
+
+
 def prepare(job,data):
     from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config
     f=job.folder; settings=dict(config(),**data['config']); settings['render_backend']='resolve_mcp'
@@ -41,10 +70,7 @@ def prepare(job,data):
     proposal=editorial(job,'revision',context,settings,images)
     rows=transcript(f); video,_,duration=probe(f/'source.mp4'); fps=Fraction(video['avg_frame_rate'])
     corrected=resolve_selection(rows,proposal['selection'],duration)
-    if not corrected or any(not any(old['start']-.5<=s['start']<s['end']<=old['end']+.5 for old in segments) for s in corrected):
-        raise Pending('A correção ultrapassa os trechos originais; exige revisão humana.')
-    if any(b['start']<a['end']-.03 for a,b in zip(corrected,corrected[1:])):
-        raise Pending('A correção proposta contém cortes sobrepostos ou fora de ordem.')
+    validate_revision_selection(segments,corrected)
     selected_ids={item['id'] for group in candidates.values() for item in group}
     direction=proposal['direction']; thumbnail=direction['thumbnail']
     used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}

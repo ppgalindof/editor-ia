@@ -76,7 +76,11 @@ def resolve_selection(rows, selection, duration):
         _,end,c2 = locate(tokens,entry['end_anchor'],start,b)
         if end <= start:
             raise ValueError('Fim da fala anterior ao início.')
-        start,end = max(0,start-.15),min(duration,end+.24)
+        # Add handles only in silence, so the adjacent unselected words
+        # do not leak into the beginning or end of a cut.
+        previous_end = max((w[1] for w in tokens if w[1] <= start), default=0)
+        next_start = min((w[0] for w in tokens if w[0] >= end), default=duration)
+        start,end = max(0,start-.15,previous_end),min(duration,end+.24,next_start)
         result.append({'id':identifier,'start':start,'end':end,'title':entry['purpose'],
                        'confidence':min(c1,c2),'text':' '.join(w[2] for w in tokens if start<=w[0]<end)})
     return result
@@ -84,6 +88,7 @@ def resolve_selection(rows, selection, duration):
 
 def compile_plan(folder, rows, segments, direction, assets, duration, fps):
     from montagem_canal import parse
+    from graficos import max_card_size
     import shutil
     tokens = words(rows)
     entries = {s['id']:s for s in segments}
@@ -117,7 +122,8 @@ def compile_plan(folder, rows, segments, direction, assets, duration, fps):
             elif target.read_bytes()!=source.read_bytes():
                 raise ValueError('Ativo local diferente da versão aprovada.')
             grouped[segment['id']].append(f'@ {a:.3f} {b:.3f} {target.name}')
-        grouped[segment['id']].append(f'+{style} {a:.3f} {b:.3f} {scene["size"]} {label} | ' + ' | '.join(line_times))
+        size = min(scene['size'], max_card_size(style, len(line_times)))
+        grouped[segment['id']].append(f'+{style} {a:.3f} {b:.3f} {size} {label} | ' + ' | '.join(line_times))
     lines=[]
     for segment in segments:
         title=segment['title'].replace('\r',' ').replace('\n',' ')

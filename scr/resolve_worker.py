@@ -1,5 +1,6 @@
 """Dispatch Resolve editorial workloads through Codex MCP and monitor local renders."""
 from fractions import Fraction
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,13 +79,34 @@ def ensure_ready(directory,cfg):
         time.sleep(min(3,timeout-elapsed))
 
 
-def manifest(folder,name,output,receipt,project_name):
+def resolve_source(folder):
     source=folder/'source.mp4'; video,audio,duration=probe(source)
     fps=Fraction(video['avg_frame_rate'])
-    if fps not in (Fraction(30),Fraction(30000,1001)) or Fraction(video['r_frame_rate'])!=fps or not audio:
-        raise Pending('A montagem Resolve exige fonte com áudio a 30 ou 29,97 fps constantes.')
-    if video['width']*9!=video['height']*16 or video.get('color_transfer') in ('smpte2084','arib-std-b67'):
-        raise Pending('A montagem Resolve exige fonte SDR 16:9.')
+    if not audio or video.get('color_transfer') in ('smpte2084','arib-std-b67'):
+        raise Pending('A montagem Resolve exige fonte SDR com áudio.')
+    if (fps in (Fraction(30),Fraction(30000,1001)) and Fraction(video['r_frame_rate'])==fps
+            and video['width']*9==video['height']*16 and video.get('sample_aspect_ratio','1:1')=='1:1'):
+        return source,video,duration
+    # Keep transcription timestamps and the original intact while adapting
+    # unsupported source geometry/frame rates for the Resolve project.
+    with source.open('rb') as handle:
+        digest=hashlib.file_digest(handle,'sha256').hexdigest()[:16]
+    target=folder/f'source-resolve-{digest}.mp4'
+    if not target.exists():
+        width,height=(1920,1080) if video['height']>=1080 else (1280,720)
+        temporary=target.with_suffix('.working.mp4')
+        command('ffmpeg','-nostdin','-v','error','-y','-i',source,'-map','0:v:0','-map','0:a:0',
+                '-vf',f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30',
+                '-c:v','libx264','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',
+                '-c:a','aac','-b:a','192k','-ar','48000','-ac','2',temporary)
+        temporary.replace(target)
+    video,_,duration=probe(target)
+    return target,video,duration
+
+
+def manifest(folder,name,output,receipt,project_name):
+    source,video,duration=resolve_source(folder)
+    fps=Fraction(video['avg_frame_rate'])
     width,height=(1920,1080) if video['height']>=1080 else (1280,720)
     cuts,titles,plates=parse(folder,duration,fps)
     media=folder/'render'; media.mkdir(exist_ok=True)
@@ -243,7 +265,7 @@ def build(job,data):
 
 def build_short(job,data,name,segment,phrase,output):
     from shorts import validate_short
-    source=job.folder/'source.mp4'; video,_,_=probe(source); fps=Fraction(video['avg_frame_rate'])
+    source,video,_=resolve_source(job.folder); fps=Fraction(video['avg_frame_rate'])
     start,end=round(segment['start']*fps),round(segment['end']*fps); count=end-start
     if count<=0 or count>60*fps: raise Pending('Duração de Short inválida.')
     directory=job.phase('shorts'); directory.mkdir(exist_ok=True)

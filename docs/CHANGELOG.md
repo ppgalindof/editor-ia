@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## Validação do executável — 2026-12-23
+
+- O painel mantém a atualização após erros transitórios de leitura e mostra o percentual real de renderização informado pelo Resolve.
+- Fontes SDR com áudio em outras proporções ou taxas de quadros recebem uma cópia compatível com a montagem Resolve, preservando a gravação e a transcrição.
+- Limita as margens dos cortes às pausas entre palavras, ajusta cartões à área disponível e aceita a união de trechos consecutivos sobrepostos sem alterar a ordem editorial.
+
 ## 0.6.3 — 2026-12-20
 
 - O alinhador de cartões usa o contexto posterior de uma âncora dentro do mesmo trecho quando sua primeira palavra ocorre durante a exibição. Preserva os limites da cena e continua rejeitando referências externas ou ambíguas.

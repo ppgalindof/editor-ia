@@ -32,7 +32,9 @@ def parse(folder, duration, fps=30):
                 cuts.append((float(round(a*fps)/fps), float(round(b*fps)/fps), data))
                 titles.append([])
                 continue
-            if not cuts or a < cuts[-1][0]-.017 or b > cuts[-1][1]+.017:
+            # A source-time event can reach the unrounded cut boundary.
+            tolerance = 0.5 / fps + 0.001
+            if not cuts or a < cuts[-1][0]-tolerance or b > cuts[-1][1]+tolerance:
                 raise ValueError("evento fora do corte")
             if op == '@':
                 if not re.fullmatch(r'[\w-]+\.(png|jpe?g)', data, re.I) or not (folder/data).is_file():

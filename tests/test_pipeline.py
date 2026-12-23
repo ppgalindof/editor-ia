@@ -184,6 +184,26 @@ class PipelineTests(unittest.TestCase):
         save_json(revised.folder/'review.local.json',{'decision':'targeted_revision','issues':['fix'],'limitations':[]})
         self.assertFalse(pending_targeted(revised,b))
 
+    def test_revision_can_merge_overlaps_and_keep_an_opening_hook(self):
+        from revisao import validate_revision_selection
+        def segment(start,end):
+            return dict(start=start,end=end)
+        original=[segment(20,22),segment(10,19),segment(24,32),segment(31.8,38)]
+        corrected=[segment(20,21.8),segment(10,19),segment(24,37.8)]
+        validate_revision_selection(original,corrected)
+        for invalid in ([corrected[1],corrected[0],corrected[2]],
+                        [segment(20,21.8),segment(10,19),segment(23,38)],
+                        [segment(24,34),segment(33,38)]):
+            with self.assertRaises(ValueError):
+                validate_revision_selection(original,invalid)
+
+    def test_selection_handles_do_not_include_adjacent_words(self):
+        rows=[[[0.0,1.0,' Previous'],[1.0,1.5,' Trust'],[1.5,2.0,' God'],[2.0,3.0,' Next']]]
+        selection={'segments':[dict(id='one',first_block='b000',last_block='b000',
+                                    start_anchor='Trust',end_anchor='God',purpose='Faith')]}
+        result=resolve_selection(rows,selection,3)[0]
+        self.assertEqual((result['start'],result['end'],result['text']),(1.0,2.0,'trust god'))
+
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
     def test_full_local_reuse_fixture(self):
         with chdir(self.root):

@@ -48,7 +48,7 @@ def file_created(path):
     return getattr(stat,'st_birthtime',stat.st_ctime)
 
 
-def snapshot(control,state,short_started=None):
+def snapshot(control,state,short_started=None,media=None):
     """Reconstruct the stage/CLI history without reading prompts or model output."""
     entries=[]
     stages=state.get('stages',{})
@@ -101,7 +101,7 @@ def snapshot(control,state,short_started=None):
             label=PHASE_LABELS[phase]
             entries.append((started,'Codex',f'{label}: chamada editorial iniciada.'))
             if usage is None:
-                if running and active_stage==stage and started>=active_start-1:
+                if running and (active_stage==stage or (phase=='revision' and active_stage=='render')) and started>=active_start-1:
                     active_phases.append(phase)
                 else:
                     unknown+=1
@@ -123,12 +123,24 @@ def snapshot(control,state,short_started=None):
     elif running:
         activity=f'Python local — {activities.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'
         if active_stage in ('render','shorts'):
-            startup=control/('resolve' if active_stage=='render' else 'shorts')/'startup.local.json'
+            directory=control/('resolve' if active_stage=='render' else 'shorts')
+            startup=directory/'startup.local.json'
             try:
                 if startup.stat().st_mtime>=active_start:
                     progress=json.loads(startup.read_text(encoding='utf8'))
                     if progress.get('status')=='starting':
                         activity=f'Python local — Aguardando inicialização do DaVinci Resolve ({elapsed(progress["elapsed_seconds"])} de {elapsed(progress["timeout_seconds"])})'
+            except (OSError,ValueError,KeyError): pass
+            paths=list(directory.glob('*.progress.json'))
+            if media is not None and active_stage=='render':
+                paths.append(media/'progresso.local.json')
+            try:
+                recent=[(path.stat().st_mtime,path) for path in paths if path.is_file()]
+                if recent:
+                    updated,path=max(recent)
+                    progress=json.loads(path.read_text(encoding='utf8'))
+                    if updated>=active_start and str(progress.get('render_status','')).casefold()=='rendering' and isinstance(progress.get('percent'),(int,float)):
+                        activity=f'Python local — Renderizando no DaVinci Resolve ({progress["percent"]:.0f}%; {elapsed(datetime.now().timestamp()-active_start)} na etapa)'
             except (OSError,ValueError,KeyError): pass
     else:
         activity='Aguardando operador' if state.get('status')=='blocked' else 'Nenhuma etapa em execução'

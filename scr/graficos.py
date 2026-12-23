@@ -27,6 +27,10 @@ def ass_time(t):
 def event(a,b,style,tag,line,layer=1):
     return f'Dialogue: {layer},{ass_time(a)},{ass_time(b)},{style},,0,0,0,,{{{tag}}}{line}\n'
 
+def max_card_size(style, rows):
+    y = {'verso': 445, 'destaque': 480, 'rodape': 855, 'imagem': 330}[style]
+    return int((1020-y)/((rows-1)*1.22+.5))
+
 def card(start, end, label, rows, x=135, y=445, size=72, shade=True, style="verso"):
     if style not in STYLES:
         raise ValueError(f"Estilo desconhecido: {style}")

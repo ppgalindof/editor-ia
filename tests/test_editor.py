@@ -40,6 +40,18 @@ class EditorTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse(folder, 10)
 
+    def test_plan_25_fps_events_at_cut_boundary(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "light.png").touch()
+            plan = folder / "plano.txt"
+            plan.write_text("> 1.001 5.019 Context\n@ 2 5.019 light.png", encoding="utf8")
+            cuts, _, _ = parse(folder, 10, 25)
+            self.assertEqual(cuts[0][:2], (1.0, 5.0))
+            plan.write_text("> 1.001 5.019 Context\n@ 2 5.05 light.png", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "evento fora do corte"):
+                parse(folder, 10, 25)
+
     def test_local_transcripts(self):
         for file in Path("midia").glob("*/transcript.jsonl"):
             with self.subTest(file=file):

@@ -70,5 +70,15 @@ class MonitorTests(unittest.TestCase):
             self.assertIn('1min 07s',activity)
             self.assertIn('0 chamada(s)',summary)
 
+    def test_resolve_preview_reports_render_percentage(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp); directory=control/'resolve'; directory.mkdir()
+            started=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()
+            state={'status':'running','config':{'render_backend':'resolve_mcp'},'stages':{'render':{'status':'running','started_at':started}}}
+            (directory/'preview.progress.json').write_text(json.dumps({'render_status':'Rendering','percent':22}),encoding='utf8')
+            _,activity,summary=snapshot(control,state)
+            self.assertIn('Renderizando no DaVinci Resolve (22%',activity)
+            self.assertIn('0 chamada(s)',summary)
+
 
 if __name__=='__main__': unittest.main()

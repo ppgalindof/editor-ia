@@ -101,7 +101,10 @@ def plan_evidence(layout,directory):
     rows=transcript(folder) if (folder/'transcript.jsonl').exists() else []
     fps=Fraction(30) if layout['rate']=='30' else Fraction(30000,1001)
     for cut in cuts:
-        cut['speech']=''.join(word for row in rows for at,_,word in row if cut['in_frame']<=at*fps<cut['out_frame']).strip()
+        # Times in the transcript are continuous; the Resolve frame range
+        # is rounded. Ignore sub-half-frame spill into the next word.
+        cut['speech']=''.join(word for row in rows for at,_,word in row
+                              if cut['in_frame']-.5<=at*fps<cut['out_frame']-.5).strip()
         for plate in cut['plates']: plate['path']=Path(plate['path']).name
     context={'canvas':[layout['width'],layout['height']],'fps':layout['rate'],'cuts':cuts,
              'source_samples':samples,'art_samples':art_samples,'music':bool(layout.get('score'))}

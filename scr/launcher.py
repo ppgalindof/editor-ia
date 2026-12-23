@@ -215,6 +215,16 @@ class Launcher:
         return True
 
     def tick(self):
+        try:
+            self.poll()
+        except (OSError,ValueError,KeyError) as exc:
+            self.status.set('Atualização temporariamente indisponível: '+brief_error(exc))
+        finally:
+            # The worker replaces JSON checkpoints atomically. A transient
+            # file/read error must never disable future GUI updates.
+            self.root.after(700,self.tick)
+
+    def poll(self):
         while True:
             try: kind,value=self.events.get_nowait()
             except queue.Empty: break
@@ -236,21 +246,20 @@ class Launcher:
             try:
                 state=json.loads(path.read_text(encoding='utf8')); stages=state.get('stages',{})
                 if self.running and state.get('revision_job'):
-                    self.refresh_jobs(); self.job.set(state['revision_job']); self.root.after(100,self.tick); return
+                    self.refresh_jobs(); self.job.set(state['revision_job']); return
                 done=sum(r.get('status')=='done' for r in stages.values()); self.progress['value']=done
                 next_stage=next((s for s in STAGES if stages.get(s,{}).get('status')!='done'),None)
                 record=stages.get(next_stage,{}) if next_stage else {}
                 status=state['status']; text=f'{STATES.get(status,status)} — {LABELS.get(next_stage,"Concluído")} ({done}/{len(STAGES)})'
                 if record.get('error') and record.get('status')!='running': text+='\n'+brief_error(record['error'])
                 self.status.set(text)
-                entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None)
+                entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None,ROOT/'midia'/identifier)
                 self.activity.set(activity); self.tokens.set(tokens); self.show_log(identifier,entries)
             except (OSError,ValueError,KeyError): pass
         else:
             self.status.set('Criando produção…' if self.running else 'Pronto para iniciar.')
             self.progress['value']=0; self.activity.set('Python local — Preparando a fila' if self.running else 'Nenhuma etapa em execução')
             self.tokens.set('Codex: consumo de tokens ainda não registrado'); self.show_log(identifier,[])
-        self.root.after(700,self.tick)
 
 
 def main():
