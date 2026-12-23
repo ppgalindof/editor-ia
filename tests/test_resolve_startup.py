@@ -6,10 +6,22 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from etapa_ia import Pending, read_json
-from resolve_worker import ensure_ready, dispatch
+from resolve_worker import ensure_ready, dispatch, letterbox_crop
 
 
 class ResolveStartupTests(unittest.TestCase):
+    def test_embedded_landscape_bars_are_detected_across_samples(self):
+        video={'width':720,'height':480,'sample_aspect_ratio':'1:1'}
+        crop=Mock(returncode=0,stderr='crop=720:404:0:38')
+        full=Mock(returncode=0,stderr='crop=720:480:0:0')
+        with patch('resolve_worker.executable',return_value='ffmpeg'), \
+             patch('resolve_worker.subprocess.run',return_value=crop) as run:
+            self.assertEqual(letterbox_crop(Path('source.mp4'),video,420),'crop=720:404:0:38')
+            self.assertEqual(run.call_count,3)
+        with patch('resolve_worker.executable',return_value='ffmpeg'), \
+             patch('resolve_worker.subprocess.run',side_effect=[crop,full,crop]):
+            self.assertIsNone(letterbox_crop(Path('source.mp4'),video,420))
+
     def test_slow_startup_is_waited_for_before_using_codex(self):
         with TemporaryDirectory() as temp:
             directory=Path(temp)

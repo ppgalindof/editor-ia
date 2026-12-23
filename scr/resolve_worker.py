@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -79,6 +80,30 @@ def ensure_ready(directory,cfg):
         time.sleep(min(3,timeout-elapsed))
 
 
+def letterbox_crop(source,video,duration):
+    if video.get('sample_aspect_ratio','1:1')!='1:1':
+        return None
+    width,height=video['width'],video['height']
+    rectangles=[]
+    for fraction in (.15,.5,.85):
+        result=subprocess.run([executable('ffmpeg'),'-hide_banner','-nostdin','-ss',str(duration*fraction),
+                               '-i',str(source),'-an','-vf','cropdetect=limit=20:round=2:reset=0',
+                               '-frames:v','50','-f','null','-'],capture_output=True,text=True,
+                              encoding='utf8',errors='replace')
+        matches=re.findall(r'crop=(\d+):(\d+):(\d+):(\d+)',result.stderr)
+        if result.returncode or not matches:
+            return None
+        w,h,x,y=map(int,matches[-1])
+        if w<=0 or h<=0 or x+w>width or y+h>height:
+            return None
+        rectangles.append((x,y,x+w,y+h))
+    x=min(r[0] for r in rectangles); y=min(r[1] for r in rectangles)
+    w=max(r[2] for r in rectangles)-x; h=max(r[3] for r in rectangles)-y
+    if (w,h)!=(width,height) and abs(w/h-16/9)<.02:
+        return f'crop={w}:{h}:{x}:{y}'
+    return None
+
+
 def resolve_source(folder):
     source=folder/'source.mp4'; video,audio,duration=probe(source)
     fps=Fraction(video['avg_frame_rate'])
@@ -91,12 +116,17 @@ def resolve_source(folder):
     # unsupported source geometry/frame rates for the Resolve project.
     with source.open('rb') as handle:
         digest=hashlib.file_digest(handle,'sha256').hexdigest()[:16]
-    target=folder/f'source-resolve-{digest}.mp4'
+    target=folder/f'source-resolve-v2-{digest}.mp4'
     if not target.exists():
         width,height=(1920,1080) if video['height']>=1080 else (1280,720)
         temporary=target.with_suffix('.working.mp4')
+        crop=letterbox_crop(source,video,duration)
+        if crop:
+            geometry=f'{crop},scale={width}:{height}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={width}:{height}'
+        else:
+            geometry=f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
         command('ffmpeg','-nostdin','-v','error','-y','-i',source,'-map','0:v:0','-map','0:a:0',
-                '-vf',f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30',
+                '-vf',f'{geometry},setsar=1,fps=30',
                 '-c:v','libx264','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',
                 '-c:a','aac','-b:a','192k','-ar','48000','-ac','2',temporary)
         temporary.replace(target)

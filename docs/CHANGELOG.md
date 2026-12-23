@@ -5,6 +5,7 @@
 - O painel mantém a atualização após erros transitórios de leitura e mostra o percentual real de renderização informado pelo Resolve.
 - Fontes SDR com áudio em outras proporções ou taxas de quadros recebem uma cópia compatível com a montagem Resolve, preservando a gravação e a transcrição.
 - Limita as margens dos cortes às pausas entre palavras, ajusta cartões à área disponível e aceita a união de trechos consecutivos sobrepostos sem alterar a ordem editorial.
+- O painel acompanha uma revisão em andamento inclusive após ser reaberto e apresenta o motivo da pendência editorial. A normalização remove barras pretas embutidas quando três amostras confirmam uma área ativa próxima de 16:9.
 
 ## 0.6.3 — 2026-12-20
 

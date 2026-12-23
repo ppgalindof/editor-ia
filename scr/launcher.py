@@ -245,13 +245,26 @@ class Launcher:
         if identifier and path.exists():
             try:
                 state=json.loads(path.read_text(encoding='utf8')); stages=state.get('stages',{})
-                if self.running and state.get('revision_job'):
-                    self.refresh_jobs(); self.job.set(state['revision_job']); return
+                successor=state.get('revision_job')
+                if successor:
+                    successor_state=JOBS/successor/'state.json'
+                    if successor_state.is_file():
+                        linked=json.loads(successor_state.read_text(encoding='utf8'))
+                        if self.running or linked.get('status') in ('queued','running','retryable_error'):
+                            self.refresh_jobs(); self.job.set(successor); return
                 done=sum(r.get('status')=='done' for r in stages.values()); self.progress['value']=done
                 next_stage=next((s for s in STAGES if stages.get(s,{}).get('status')!='done'),None)
                 record=stages.get(next_stage,{}) if next_stage else {}
                 status=state['status']; text=f'{STATES.get(status,status)} — {LABELS.get(next_stage,"Concluído")} ({done}/{len(STAGES)})'
                 if record.get('error') and record.get('status')!='running': text+='\n'+brief_error(record['error'])
+                if status=='blocked' and next_stage in ('render','review'):
+                    review_name='preview-review.local.json' if next_stage=='render' else 'review.local.json'
+                    review_path=ROOT/'midia'/identifier/review_name
+                    if review_path.is_file():
+                        review=json.loads(review_path.read_text(encoding='utf8'))
+                        if review.get('decision') in ('targeted_revision','human_review'):
+                            issues=review.get('issues',[])
+                            text+='\nRevisão pendente · '+(brief_error(issues[0]) if issues else 'Consulte as pendências.')
                 self.status.set(text)
                 entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None,ROOT/'midia'/identifier)
                 self.activity.set(activity); self.tokens.set(tokens); self.show_log(identifier,entries)
