@@ -1,4 +1,4 @@
-"""Bounded, local revision of a preview or rendered production."""
+"""Bounded, local revision of an preview or rendered production."""
 from fractions import Fraction
 import hashlib
 from pathlib import Path
@@ -55,7 +55,7 @@ def validate_revision_selection(segments, corrected):
 
 
 def prepare(job,data):
-    from pipeline import Job, enqueue, validated_editorial, assets_for, candidate_mosaics, config
+    from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config
     f=job.folder; settings=dict(config(),**data['config']); settings['render_backend']='resolve_mcp'
     directory=job.phase('revision'); directory.mkdir(exist_ok=True)
     segments=read_json(f/'resolved.local.json')
@@ -76,19 +76,17 @@ def prepare(job,data):
              'metadata':read_json(f/'publicacao.local.json'),'segments':segments,'blocks':selected_blocks,'candidates':candidates}
     evidence=[Path(p) for p in preview_images] if stage=='render' else [f/'qa-mosaic.working.jpg',job.cover(data)]
     images=[*evidence,*mosaics]
+    proposal=editorial(job,'revision',context,settings,images)
     rows=transcript(f); video,_,duration=probe(f/'source.mp4'); fps=Fraction(video['avg_frame_rate'])
+    corrected=resolve_selection(rows,proposal['selection'],duration)
+    validate_revision_selection(segments,corrected)
     selected_ids={item['id'] for group in candidates.values() for item in group}
-    def validate_proposal(proposal):
-        corrected=resolve_selection(rows,proposal['selection'],duration)
-        validate_revision_selection(segments,corrected)
-        direction=proposal['direction']; thumbnail=direction['thumbnail']
-        used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}
-        if not thumbnail['asset_id'] or not used<=selected_ids or not 1<=len(thumbnail['headline'])<=3:
-            raise Pending('Correção visual não contém uma capa e ativos aprovados.')
-        with TemporaryDirectory(dir=directory) as tmp:
-            compile_plan(Path(tmp),rows,corrected,direction,lambda asset:approved_path(job.root,asset),duration,fps)
-        return direction
-    proposal,direction=validated_editorial(job,'revision',context,settings,validate_proposal,images)
+    direction=proposal['direction']; thumbnail=direction['thumbnail']
+    used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}
+    if not thumbnail['asset_id'] or not used<=selected_ids or not 1<=len(thumbnail['headline'])<=3:
+        raise Pending('Correção visual não contém uma capa e ativos aprovados.')
+    with TemporaryDirectory(dir=directory) as tmp:
+        compile_plan(Path(tmp),rows,corrected,direction,lambda asset:approved_path(job.root,asset),duration,fps)
     count=data.get('revision_count',0)+1
     suffix=hashlib.sha256(job.id.encode()).hexdigest()[:12]
     identifier=f'revision-{suffix}-{count}'

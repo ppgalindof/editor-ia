@@ -85,10 +85,6 @@ def snapshot(control,state,short_started=None,media=None):
     known=unknown=0
     totals={'input_new':0,'cached_input_tokens':0,'output_tokens':0}
     directories=[(control/phase,phase,stage) for phase,stage in PHASES.items()]
-    for directory in control.glob('*-repair-*'):
-        phase=directory.name.split('-repair-',1)[0]
-        if directory.is_dir() and phase in PHASES:
-            directories.append((directory,phase,PHASES[phase]))
     for directory in control.glob('*timeline*'):
         if directory.is_dir():
             phase='timeline-review' if 'timeline-review' in directory.name else 'timeline'
@@ -134,13 +130,6 @@ def snapshot(control,state,short_started=None,media=None):
                     progress=json.loads(startup.read_text(encoding='utf8'))
                     if progress.get('status')=='starting':
                         activity=f'Python local — Aguardando inicialização do DaVinci Resolve ({elapsed(progress["elapsed_seconds"])} de {elapsed(progress["timeout_seconds"])})'
-            except (OSError,ValueError,KeyError): pass
-            assembly=directory/'assembly-progress.local.json'
-            try:
-                if assembly.stat().st_mtime>=active_start:
-                    progress=json.loads(assembly.read_text(encoding='utf8'))
-                    if progress.get('status')=='assembling':
-                        activity=f'Python local — Montando cortes no Resolve ({progress["completed"]}/{progress["total"]})'
             except (OSError,ValueError,KeyError): pass
             paths=list(directory.glob('*.progress.json'))
             if media is not None and active_stage=='render':

@@ -47,23 +47,6 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Tempo insuficiente'):
             compile_plan(self.root,rows,segments,{'scenes':[first,second]},lambda _:None,12,30)
 
-    def test_editorial_validation_automatically_requests_scoped_repair(self):
-        from pipeline import validated_editorial
-        job=Job(self.root,'test')
-        cfg=dict(config(),editorial_mode='codex',max_attempts=2)
-        invalid={'segments':[]}
-        corrected={'segments':['valid']}
-        def check(decision):
-            if not decision['segments']:
-                raise ValueError('Seleção sem trechos.')
-            return decision['segments']
-        with patch('pipeline.editorial',return_value=invalid),patch('pipeline.editorial_budget'), \
-             patch('pipeline.decide',return_value=corrected) as decide:
-            result,segments=validated_editorial(job,'selection',{'blocks':[]},cfg,check)
-        self.assertEqual((result,segments),(corrected,['valid']))
-        self.assertEqual(decide.call_args.args[2]['validation_error'],'Seleção sem trechos.')
-        self.assertEqual(decide.call_args.args[2]['previous_decision'],invalid)
-
     def test_anchors_and_compiler(self):
         rows=[[[1,1.3,' God'],[1.3,1.6,' calls'],[1.6,1.9,' every'],[1.9,2.1,' sinner'],[2.1,2.4,' to'],[2.4,2.8,' repentance.']]]
         self.assertEqual(compact(rows)[0]['id'],'b000')
@@ -254,7 +237,7 @@ class PipelineTests(unittest.TestCase):
             save_json(f/'publicacao.local.json',dict(titulo='Example',descricao='Example',hashtags='#Faith',tags=['faith'],infantil=False,sintetico=False))
             (f/'transcript.jsonl').write_text(json.dumps([[1,1.4,' Faith'],[1.4,1.8,' comes']])+'\n')
             (f/'plano.txt').write_text('> 0.5 4.5 Faith\n')
-            enqueue(self.root,'fixture','Fixture',from_id='old',reuse_name='Old',settings=dict(config(),render_backend='ffmpeg',editorial_mode='manual'))
+            enqueue(self.root,'fixture','Fixture',from_id='old',reuse_name='Old',settings=dict(config(),render_backend='ffmpeg'))
             job=Job(self.root,'fixture')
             result=run(job)
             self.assertEqual(result['status'],'blocked',result)
@@ -274,7 +257,7 @@ class PipelineTests(unittest.TestCase):
             command('ffmpeg','-v','error','-f','lavfi','-i','color=size=640x480:color=blue','-frames:v','1','art.jpg')
             save_json(Path('credits.json'),dict(title='Fixture',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
             asset=register(self.root,Path('art.jpg'),title='Faith',author='Fixture',source_url='https://example.org',evidence_url='https://example.org',license='Public domain',tags='faith',approved=True)
-            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),formats=('long','shorts'),publish=True,settings=dict(config(),render_backend='ffmpeg',editorial_mode='manual'))
+            enqueue(self.root,'structured','Structured',file=Path('test.mp4'),formats=('long','shorts'),publish=True,settings=dict(config(),render_backend='ffmpeg'))
             job=Job(self.root,'structured'); job.folder.mkdir(parents=True)
             rows=[[1,1.4,' Faith'],[1.4,1.8,' comes'],[1.8,2.1,' by'],[2.1,2.5,' hearing'],[2.5,3.1,' the'],[3.1,3.5,' Word.']]
             (job.folder/'transcript.jsonl').write_text(json.dumps(rows)+'\n')

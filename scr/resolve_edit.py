@@ -128,14 +128,16 @@ def ask(job,data,phase,directory,context,images):
 
 
 def dispatch_checked(job,data,directory,manifest_path,action):
+    from pipeline import editorial_budget
     from resolve_worker import dispatch
     record=read_json(manifest_path); receipt=Path(record['receipt'])
     if not receipt.exists():
+        editorial_budget(job,data['config'])
         dispatch(directory,manifest_path,data['config'],action)
-    if not receipt.is_file(): raise Pending('O Resolve não confirmou o render da timeline editorial.')
+    if not receipt.is_file(): raise Pending('O MCP não confirmou o render da timeline editorial.')
     result=read_json(receipt)
     if any(result.get(k)!=record[k] for k in ('project','timeline','output')):
-        raise Pending('O recibo do Resolve não corresponde à timeline editorial.')
+        raise Pending('O recibo MCP não corresponde à timeline editorial.')
     return result
 
 

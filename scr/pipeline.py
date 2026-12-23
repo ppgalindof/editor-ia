@@ -12,14 +12,13 @@ import shutil
 import signal
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import time
 
 from alinhamento import compact, compile_plan, resolve_selection
 from ambiente import powershell
 from catalogo import approved_path, approved_record, search, register
 from editor import probe, transcript, transcribe, preview, validate, command
-from etapa_ia import decide, read_json, Pending, Retryable
+from etapa_ia import decide, read_json, Pending
 from fonte import canonical, ingest, save_json
 from jsonio import replace_file
 from montagem_canal import build, parse
@@ -100,7 +99,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
             raise ValueError('Reuso de plano exige origem local e nome novo de exportação.')
         if publish:
             raise ValueError('Reuso de edição existente é local para evitar nova publicação.')
-    data={'version':'0.6.5','id':identifier,'name':name,'url':canonical(url) if url else None,
+    data={'version':'0.6.4','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
           'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
@@ -160,22 +159,6 @@ def editorial(job,phase,context,cfg,images=()):
     if cfg['editorial_mode']=='codex' and not (job.phase(phase)/f'{phase}.json').exists():
         editorial_budget(job,cfg)
     return decide(job.phase(phase),phase,context,cfg,images,job.root)
-
-
-def validated_editorial(job,phase,context,cfg,validate_decision,images=()):
-    """Ask for a bounded correction using the exact failed local constraint."""
-    decision=editorial(job,phase,context,cfg,images)
-    for attempt in range(cfg['max_attempts']):
-        try:
-            return decision,validate_decision(decision)
-        except ValueError as exc:
-            if cfg['editorial_mode']!='codex' or attempt==cfg['max_attempts']-1:
-                raise
-            directory=job.phase(f'{phase}-repair-{attempt+1:02d}')
-            if not (directory/f'{phase}.json').exists():
-                editorial_budget(job,cfg)
-            repair=dict(context,previous_decision=decision,validation_error=str(exc))
-            decision=decide(directory,phase,repair,cfg,images,job.root)
 
 
 def assets_for(job, data, segments):
@@ -310,8 +293,8 @@ def run_stage(job,stage,data):
             segments=[dict(s,id=f'clip-{i+1:02d}') for i,s in enumerate(selected_text(rows,cuts))]
             save_json(f/'resolved.local.json',segments)
         else:
-            context={'credits':read_json(f/'creditos.json'),'blocks':read_json(f/'transcript.compact.local.json')}
-            result,segments=validated_editorial(job,'selection',context,cfg,lambda decision:resolve_selection(rows,decision,duration))
+            result=editorial(job,'selection',{'credits':read_json(f/'creditos.json'),'blocks':read_json(f/'transcript.compact.local.json')},cfg)
+            segments=resolve_selection(rows,result,duration)
             if not segments:
                 raise Pending('Seleção editorial vazia.')
             save_json(f/'editorial.local.json',result)
@@ -325,23 +308,17 @@ def run_stage(job,stage,data):
             images=candidate_mosaics(job,candidates)
             context={'credits':read_json(f/'creditos.json'),'segments':segments,'candidates':candidates,
                      'preview_order':'four columns, row-major; preview_index starts at 1'}
-            video,_,duration=probe(f/'source.mp4'); fps=Fraction(video['avg_frame_rate'])
-            rows=transcript(f)
-            def validate_direction(result):
-                direction=result.get('direction',result)
-                chosen=[s['asset_id'] for s in direction['scenes'] if s['asset_id']]+[direction['thumbnail']['asset_id']]
-                if not chosen[-1]:
-                    raise Pending('Falta candidato de capa aprovado. Cadastre arte ou frame real e revise a direção.')
-                for asset in chosen:
-                    approved_path(job.root,asset)
-                with TemporaryDirectory(dir=job.control) as temp:
-                    compile_plan(Path(temp),rows,segments,direction,lambda asset:approved_path(job.root,asset),duration,fps)
-                return direction
             if cfg['editorial_mode']=='codex' and cfg.get('combine_direction_metadata',True):
-                creative,result=validated_editorial(job,'creative',context,cfg,validate_direction,images)
+                creative=editorial(job,'creative',context,cfg,images)
+                result=creative['direction']
                 save_json(f/'metadata-proposal.local.json',creative['metadata'])
             else:
-                _,result=validated_editorial(job,'direction',context,cfg,validate_direction,images)
+                result=editorial(job,'direction',context,cfg,images)
+            chosen=[s['asset_id'] for s in result['scenes'] if s['asset_id']]+[result['thumbnail']['asset_id']]
+            if not chosen[-1]:
+                raise Pending('Falta candidato de capa aprovado. Cadastre arte ou frame real e revise a direção.')
+            for asset in chosen:
+                approved_path(job.root,asset)
             save_json(f/'direction.local.json',result)
     elif stage=='metadata':
         if reuse:
@@ -376,6 +353,7 @@ def run_stage(job,stage,data):
             validate(job.movie(data),read_json(f/'render'/f'{data["name"]}.json'))
         elif cfg.get('render_backend')=='resolve_mcp':
             from resolve_worker import build as build_resolve
+            if not (job.phase('resolve')/'receipt.json').exists(): editorial_budget(job,cfg)
             build_resolve(job,data)
         else:
             build(f.relative_to(job.root),data['name'])
@@ -443,12 +421,7 @@ def run_stage(job,stage,data):
         qa=read_json(f/'validacao.local.json')
         short_results=read_json(f/'shorts-result.local.json')
         images=[f/'qa-mosaic.working.jpg',job.cover(data)]+[Path(s['preview']) for s in short_results]+[job.root/s['cover'] for s in short_results if s.get('cover')]
-        direction=read_json(f/'direction.local.json')
-        assets=list(dict.fromkeys([s['asset_id'] for s in direction.get('scenes',[]) if s['asset_id']]
-                                  +([direction['thumbnail']['asset_id']] if direction.get('thumbnail') else [])))
-        evidence=[{key:record[key] for key in ('id','title','author','license','source_url','evidence_url','attribution','restrictions')}
-                  for record in (approved_record(job.root,asset) for asset in assets)]
-        result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results,'asset_evidence':evidence},cfg,images)
+        result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results},cfg,images)
         save_json(f/'review.local.json',result)
         if result['decision']!='approved':
             raise Pending('Revisão solicitou correção localizada.' if result['decision']=='targeted_revision' else 'Revisão requer avaliação humana.')
@@ -524,6 +497,22 @@ def status(job):
     data=job.read()
     return {'id':job.id,'name':data['name'],'status':data['status'],'next':next((s for s in STAGES if data['stages'].get(s,{}).get('status')!='done'),None),
             'stages':{s:{k:r[k] for k in ('status','elapsed','attempts','error') if k in r} for s,r in data['stages'].items()}}
+
+
+def start_background(job):
+    """Launch the existing worker and return immediately."""
+    data=job.read()
+    if data['status'] in ('scheduled','ready_local'):
+        return status(job)
+    log=job.control/'background.log'
+    with exclusive(job.root):
+        pass
+    with log.open('ab') as output:
+        args=[sys.executable,'-B',str(Path(__file__).resolve()),'--root',str(job.root),'resume','--job',job.id]
+        flags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP if os.name=='nt' else 0
+        process=subprocess.Popen(args,cwd=job.root,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,
+                                 creationflags=flags,start_new_session=os.name!='nt')
+    return {'id':job.id,'status':'started_in_background','pid':process.pid,'log':str(log)}
 
 
 def run(job,dry_run=False,resume=False):
@@ -602,19 +591,11 @@ def revise(job,prepare):
         if request is None: return status(job)
         review=data['stages'][request[0]]
         data['status']='running'; review['status']='running'; review['started_at']=stamp(); job.save(data)
-        for attempt in range(data['config']['max_attempts']):
-            try:
-                child=prepare(job,data)
-                break
-            except Retryable as exc:
-                if attempt+1<data['config']['max_attempts']:
-                    time.sleep(2**attempt)
-                    continue
-                data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {exc}'); job.save(data)
-                return status(job)
-            except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
-                data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {exc}'); job.save(data)
-                return status(job)
+        try:
+            child=prepare(job,data)
+        except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+            data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {exc}'); job.save(data)
+            return status(job)
         data['status']='blocked'; review.update(status='blocked',error=f'Nova versão criada: {child.id}'); job.save(data)
         if job.cancel.exists():
             child.cancel.touch(); return status(job)
@@ -649,7 +630,7 @@ def main():
     queue.add_argument('--reuse-name'); queue.add_argument('--config',type=Path); queue.add_argument('--formats',default='long')
     policy=queue.add_mutually_exclusive_group(); policy.add_argument('--publish',action='store_true'); policy.add_argument('--no-publish',action='store_true')
     queue.add_argument('--dry-run',action='store_true')
-    for action in ('run','resume','status','cancel','validate','derive-short'):
+    for action in ('run','resume','start','status','cancel','validate','derive-short'):
         q=sub.add_parser(action); q.add_argument('--job',required=True)
         if action in ('run','resume'): q.add_argument('--dry-run',action='store_true')
     worker=sub.add_parser('worker'); worker.add_argument('--max-workers',type=int,default=1); worker.add_argument('--dry-run',action='store_true')
@@ -675,6 +656,7 @@ def main():
     else:
         job=Job(root,args.job)
         if args.action in ('run','resume'): out=run(job,args.dry_run,args.action=='resume')
+        elif args.action=='start': out=start_background(job)
         elif args.action=='status': out=status(job)
         elif args.action=='cancel': job.read(); job.cancel.touch(); out={'status':'cancel_requested'}
         elif args.action=='validate':
@@ -691,7 +673,6 @@ def main():
         else:
             try:
                 run_stage(job,args.stage,job.read()); out={'status':'done'}
-            except Retryable as exc: out={'status':'retryable_error','error':str(exc)}
             except Pending as exc: out={'status':'blocked','error':str(exc)}
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 message=str(exc)
