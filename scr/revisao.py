@@ -55,7 +55,8 @@ def validate_revision_selection(segments, corrected):
 
 
 def prepare(job,data):
-    from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config
+    from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config, source_frame_record, short_candidates, editorial_budget
+    from etapa_ia import decide
     f=job.folder; settings=dict(config(),**data['config']); settings['render_backend']='resolve_mcp'
     directory=job.phase('revision'); directory.mkdir(exist_ok=True)
     segments=read_json(f/'resolved.local.json')
@@ -67,26 +68,43 @@ def prepare(job,data):
     known={item['id'] for group in candidates.values() for item in group}
     for identifier in sorted(existing_ids-known):
         if identifier:
-            item=approved_record(job.root,identifier)
+            item=source_frame_record(job,identifier) if identifier.startswith('source-frame-') else approved_record(job.root,identifier)
             candidates.setdefault('existing',[]).append({k:item[k] for k in ('id','title','author','license','source_url','evidence_url','attribution','restrictions','tags','width','height')})
     mosaics=candidate_mosaics(job,candidates,directory=directory)
     stage,review=revision_request(job,data)
     preview_images=review.pop('preview_images',[])
     context={'review':review,'selection':selection,'direction':direction,
-             'metadata':read_json(f/'publicacao.local.json'),'segments':segments,'blocks':selected_blocks,'candidates':candidates}
+             'metadata':read_json(f/'publicacao.local.json'),'segments':segments,'blocks':selected_blocks,'candidates':candidates,
+             'requirements':{'long_max_seconds':600,'short_required':'shorts' in data['formats'],'short_max_seconds':59.8,
+                             'thumbnail_preference':'Prefer a clear real frame from thumbnail_frames with the pregador template when revising the cover.'}}
     evidence=[Path(p) for p in preview_images] if stage=='render' else [f/'qa-mosaic.working.jpg',job.cover(data)]
     images=[*evidence,*mosaics]
     proposal=editorial(job,'revision',context,settings,images)
     rows=transcript(f); video,_,duration=probe(f/'source.mp4'); fps=Fraction(video['avg_frame_rate'])
-    corrected=resolve_selection(rows,proposal['selection'],duration)
-    validate_revision_selection(segments,corrected)
     selected_ids={item['id'] for group in candidates.values() for item in group}
-    direction=proposal['direction']; thumbnail=direction['thumbnail']
-    used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}
-    if not thumbnail['asset_id'] or not used<=selected_ids or not 1<=len(thumbnail['headline'])<=3:
-        raise Pending('Correção visual não contém uma capa e ativos aprovados.')
-    with TemporaryDirectory(dir=directory) as tmp:
-        compile_plan(Path(tmp),rows,corrected,direction,lambda asset:approved_path(job.root,asset),duration,fps)
+    def validate_proposal(proposal):
+        corrected=resolve_selection(rows,proposal['selection'],duration)
+        validate_revision_selection(segments,corrected)
+        if sum(s['end']-s['start'] for s in corrected)>600:
+            raise ValueError('A versão corrigida ainda excede 600 segundos.')
+        if 'shorts' in data['formats'] and not short_candidates(rows,proposal['selection'],corrected,duration):
+            raise ValueError('Falta candidato de Short válido dentro da versão corrigida.')
+        direction=proposal['direction']; thumbnail=direction['thumbnail']
+        used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}
+        if not thumbnail['asset_id'] or not used<=selected_ids or not 1<=len(thumbnail['headline'])<=3:
+            raise Pending('Correção visual não contém uma capa e ativos aprovados.')
+        if thumbnail['asset_id'].startswith('source-frame-') and thumbnail['template']!='pregador':
+            raise ValueError('Um frame real deve usar o modelo pregador.')
+        with TemporaryDirectory(dir=directory) as tmp:
+            compile_plan(Path(tmp),rows,corrected,direction,lambda asset:approved_path(job.root,asset),duration,fps)
+        return direction
+    try:
+        direction=validate_proposal(proposal)
+    except ValueError as exc:
+        repair=job.phase('revision-repair')
+        if not (repair/'revision.json').exists(): editorial_budget(job,settings)
+        proposal=decide(repair,'revision',dict(context,previous_decision=proposal,validation_error=str(exc)),settings,images,job.root)
+        direction=validate_proposal(proposal)
     count=data.get('revision_count',0)+1
     suffix=hashlib.sha256(job.id.encode()).hexdigest()[:12]
     identifier=f'revision-{suffix}-{count}'

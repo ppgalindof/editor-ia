@@ -85,6 +85,10 @@ def snapshot(control,state,short_started=None,media=None):
     known=unknown=0
     totals={'input_new':0,'cached_input_tokens':0,'output_tokens':0}
     directories=[(control/phase,phase,stage) for phase,stage in PHASES.items()]
+    for directory in control.glob('*-repair'):
+        phase=directory.name.removesuffix('-repair')
+        if directory.is_dir() and phase in PHASES:
+            directories.append((directory,phase,PHASES[phase]))
     for directory in control.glob('*timeline*'):
         if directory.is_dir():
             phase='timeline-review' if 'timeline-review' in directory.name else 'timeline'

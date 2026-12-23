@@ -2,6 +2,8 @@
 
 O Python coordena a fila, dependências, transcrição, alinhamento de tempos, relatórios e YouTube. O Codex decide a montagem e opera o Resolve pelo MCP. O worker espera processos e serviços localmente, com logs e checkpoints.
 
+O worker valida a duração da seleção, as âncoras e a disposição dos cartões antes de montar. Se a validação falhar no modo Codex, envia o erro concreto para uma correção editorial delimitada. Produções completas geram uma capa com candidatos de frames reais da gravação e um Short vertical de até 60 segundos em `shorts/`; o envio do Short não é automático.
+
 ## Iniciar pelo executável
 
 Abra `EditorIA.exe` na raiz do repositório, selecione o MP4 ou cole o link oficial da pregação no SermonAudio e clique em **Iniciar produção**. O Python obtém o vídeo por link quando disponível. Um vídeo local inicia a edição com os créditos em branco. Se o agendamento estiver habilitado, o aplicativo pede título original, pregador, igreja, data e link da fonte ao chegar à publicação. Os créditos também podem ser fornecidos antes, como JSON opcional nas opções avançadas. A opção de publicar depende dos direitos de uso documentados e da decisão editorial aprovada. O padrão de programação do vídeo principal continua às 18h de Brasília na primeira data livre.

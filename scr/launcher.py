@@ -172,7 +172,7 @@ class Launcher:
             source_flag='--file'; base=slug(path.stem); source=str(path.resolve())
         date=datetime.now().strftime('%Y%m%d-%H%M%S')
         identifier=f'job-{base}-{date}'; name=slug(self.name.get()) if self.name.get().strip() else f'{base}-{date}'
-        args=['enqueue','--job',identifier,'--name',name,source_flag,source,'--publish' if self.publish.get() else '--no-publish']
+        args=['enqueue','--job',identifier,'--name',name,source_flag,source,'--formats','long,shorts','--publish' if self.publish.get() else '--no-publish']
         cfg=ROOT/'.local/pipeline-config.json'
         if cfg.exists(): args.extend(['--config',cfg])
         if self.credits.get().strip(): args.extend(['--credits',self.credits.get().strip().strip('"')])

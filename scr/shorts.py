@@ -43,10 +43,10 @@ def validate_short(file):
     validate(file, aspect=(9, 16))
 
 
-def render_short(source, name, start, end, focus_x=0.5, focus_y=0.5, ass=None):
+def render_short(source, name, start, end, focus_x=0.5, focus_y=0.5, ass=None,output_dir=Path('exports')):
     if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
         raise ValueError('Nome de exportação inválido.')
-    target = Path('exports') / f'{name}.mp4'
+    target = Path(output_dir) / f'{name}.mp4'
     if target.exists():
         raise ValueError('MP4 já existe. Use outro nome para a revisão.')
     video, audio, duration = probe(source)

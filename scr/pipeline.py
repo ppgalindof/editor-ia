@@ -161,6 +161,78 @@ def editorial(job,phase,context,cfg,images=()):
     return decide(job.phase(phase),phase,context,cfg,images,job.root)
 
 
+def short_candidates(rows,selection,segments,duration):
+    candidates=[]
+    for item in selection['short_candidates']:
+        try:
+            segment=resolve_selection(rows,{'segments':[item]},duration)[0]
+        except ValueError:
+            continue
+        if 0<segment['end']-segment['start']<=59.8 and any(
+                cut['start']<=segment['start'] and segment['end']<=cut['end'] for cut in segments):
+            candidates.append(segment)
+    return candidates
+
+
+def editorial_selection(job,data,rows,duration,context):
+    cfg=data['config']
+    result=editorial(job,'selection',context,cfg)
+    def validate_selection(decision):
+        segments=resolve_selection(rows,decision,duration)
+        length=sum(s['end']-s['start'] for s in segments)
+        if not segments or length>600:
+            raise ValueError(f'Seleção de {length:.1f}s; limite de 600s.')
+        if 'shorts' in data['formats'] and not short_candidates(rows,decision,segments,duration):
+            raise ValueError('Falta um Short autossuficiente de até 59,8s dentro de um corte principal.')
+        return segments
+    try:
+        return result,validate_selection(result)
+    except ValueError as exc:
+        if cfg['editorial_mode']!='codex': raise
+        directory=job.phase('selection-repair')
+        if not (directory/'selection.json').exists(): editorial_budget(job,cfg)
+        corrected=decide(directory,'selection',dict(context,previous_decision=result,validation_error=str(exc)),cfg,root=job.root)
+        return corrected,validate_selection(corrected)
+
+
+def source_frame(job,identifier):
+    match=re.fullmatch(r'source-frame-(\d+)',identifier)
+    if not match: return None
+    at=int(match[1])/1000
+    path=job.folder/f'{identifier}.jpg'
+    if not path.exists():
+        _,_,duration=probe(job.folder/'source.mp4')
+        if not 0<=at<duration: raise ValueError('Frame de capa fora da gravação.')
+        command('ffmpeg','-nostdin','-v','error','-y','-ss',at,'-i',job.folder/'source.mp4','-frames:v','1','-q:v','2',path)
+    return path
+
+
+def thumbnail_path(job,identifier,mark=False):
+    return source_frame(job,identifier) or approved_path(job.root,identifier,job.id if mark else None)
+
+
+def source_frame_record(job,identifier):
+    path=source_frame(job,identifier)
+    stream=json.loads(command('ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height',
+                              '-of','json',path))['streams'][0]
+    return {'id':identifier,'title':f'Real source frame at {int(identifier.rsplit("-",1)[1])/1000:.3f}s',
+            'author':'Original recording','license':'Source recording; publication depends on sermon rights',
+            'source_url':'','evidence_url':'','attribution':'','restrictions':'Thumbnail for this sermon only',
+            'tags':'real preacher frame','width':stream['width'],'height':stream['height']}
+
+
+def recent_thumbnails(job):
+    records=[]
+    files=sorted((job.root/'midia').glob('*/direction.local.json'),key=lambda p:p.stat().st_mtime,reverse=True)
+    for path in files:
+        if path.parent==job.folder: continue
+        thumbnail=read_json(path).get('thumbnail')
+        if thumbnail:
+            records.append({key:thumbnail[key] for key in ('asset_id','template','headline')})
+        if len(records)>=8: break
+    return records
+
+
 def assets_for(job, data, segments):
     selected=read_json(job.folder/'editorial.local.json')
     by_id={s['id']:s for s in selected['segments']}
@@ -169,6 +241,11 @@ def assets_for(job, data, segments):
         theme=by_id[segment['id']]['theme']
         candidates=search(job.root,theme,5)
         result[segment['id']]=[{k:c[k] for k in ('id','title','author','license','source_url','evidence_url','attribution','restrictions','tags','width','height')} for c in candidates]
+    # Each sermon supplies its own real thumbnail choices, independent of
+    # repeated artwork in the shared catalogue.
+    _,_,duration=probe(job.folder/'source.mp4')
+    identifiers=[f'source-frame-{int(duration*fraction*1000)}' for fraction in (.18,.43,.72)]
+    result['thumbnail_frames']=[source_frame_record(job,identifier) for identifier in identifiers]
     return result
 
 
@@ -184,7 +261,7 @@ def candidate_mosaics(job,candidates,directory=None):
         with TemporaryDirectory(dir=directory) as temp:
             path=Path(temp)
             for index,identifier in enumerate(chunk):
-                command('ffmpeg','-v','error','-i',approved_path(job.root,identifier),'-vf',
+                command('ffmpeg','-v','error','-i',source_frame(job,identifier) or approved_path(job.root,identifier),'-vf',
                         'scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2',
                         '-frames:v','1',path/f'{index:02d}.png')
             output=directory/f'candidates-{start//16+1:02d}.jpg'
@@ -293,8 +370,8 @@ def run_stage(job,stage,data):
             segments=[dict(s,id=f'clip-{i+1:02d}') for i,s in enumerate(selected_text(rows,cuts))]
             save_json(f/'resolved.local.json',segments)
         else:
-            result=editorial(job,'selection',{'credits':read_json(f/'creditos.json'),'blocks':read_json(f/'transcript.compact.local.json')},cfg)
-            segments=resolve_selection(rows,result,duration)
+            context={'credits':read_json(f/'creditos.json'),'blocks':read_json(f/'transcript.compact.local.json')}
+            result,segments=editorial_selection(job,data,rows,duration,context)
             if not segments:
                 raise Pending('Seleção editorial vazia.')
             save_json(f/'editorial.local.json',result)
@@ -307,25 +384,48 @@ def run_stage(job,stage,data):
             candidates=assets_for(job,data,segments)
             images=candidate_mosaics(job,candidates)
             context={'credits':read_json(f/'creditos.json'),'segments':segments,'candidates':candidates,
+                     'recent_thumbnails':recent_thumbnails(job),
                      'preview_order':'four columns, row-major; preview_index starts at 1'}
-            if cfg['editorial_mode']=='codex' and cfg.get('combine_direction_metadata',True):
-                creative=editorial(job,'creative',context,cfg,images)
-                result=creative['direction']
-                save_json(f/'metadata-proposal.local.json',creative['metadata'])
-            else:
-                result=editorial(job,'direction',context,cfg,images)
-            chosen=[s['asset_id'] for s in result['scenes'] if s['asset_id']]+[result['thumbnail']['asset_id']]
-            if not chosen[-1]:
-                raise Pending('Falta candidato de capa aprovado. Cadastre arte ou frame real e revise a direção.')
-            for asset in chosen:
-                approved_path(job.root,asset)
+            phase='creative' if cfg['editorial_mode']=='codex' and cfg.get('combine_direction_metadata',True) else 'direction'
+            proposal=editorial(job,phase,context,cfg,images)
+            def validate_direction(proposal):
+                from tempfile import TemporaryDirectory
+                result=proposal.get('direction',proposal)
+                thumbnail=result['thumbnail']['asset_id']
+                if not thumbnail:
+                    raise Pending('Falta candidato de capa aprovado.')
+                if thumbnail.startswith('source-frame-'):
+                    if result['thumbnail']['template']!='pregador':
+                        raise ValueError('Um frame real deve usar o modelo pregador.')
+                elif not data.get('revision_parent') and any(item['asset_id']==thumbnail for item in context['recent_thumbnails']):
+                    raise ValueError('A fotografia ou obra da capa foi usada recentemente; escolha outro candidato.')
+                for scene in result['scenes']:
+                    if scene['asset_id']: approved_path(job.root,scene['asset_id'])
+                thumbnail_path(job,thumbnail)
+                video,_,duration=probe(f/'source.mp4')
+                with TemporaryDirectory(dir=job.control) as tmp:
+                    compile_plan(Path(tmp),transcript(f),segments,result,lambda asset:approved_path(job.root,asset),
+                                 duration,Fraction(video['avg_frame_rate']))
+                return result
+            try:
+                result=validate_direction(proposal)
+            except ValueError as exc:
+                if cfg['editorial_mode']!='codex' or data.get('revision_parent'): raise
+                directory=job.phase(f'{phase}-repair')
+                if not (directory/f'{phase}.json').exists(): editorial_budget(job,cfg)
+                proposal=decide(directory,phase,dict(context,previous_decision=proposal,validation_error=str(exc)),cfg,images,job.root)
+                result=validate_direction(proposal)
+            if phase=='creative':
+                save_json(f/'metadata-proposal.local.json',proposal['metadata'])
             save_json(f/'direction.local.json',result)
     elif stage=='metadata':
         if reuse:
             copy(original/'publicacao.local.json',f/'publicacao.local.json')
         else:
             direction=read_json(f/'direction.local.json')
-            selected=list(dict.fromkeys([s['asset_id'] for s in direction['scenes'] if s['asset_id']]+[direction['thumbnail']['asset_id']]))
+            thumbnail=direction['thumbnail']['asset_id']
+            selected=list(dict.fromkeys([s['asset_id'] for s in direction['scenes'] if s['asset_id']]
+                                        +([thumbnail] if not thumbnail.startswith('source-frame-') else [])))
             candidates=[approved_record(job.root,asset) for asset in selected]
             evidence=[{k:c[k] for k in ('id','title','author','license','source_url','evidence_url','attribution','restrictions')} for c in candidates]
             proposal=f/'metadata-proposal.local.json'
@@ -362,7 +462,7 @@ def run_stage(job,stage,data):
             copy(job.root/'exports'/f'{reuse}-thumbnail.jpg',job.cover(data))
         else:
             choice=read_json(f/'direction.local.json')['thumbnail']
-            path=approved_path(job.root,choice['asset_id'],job.id)
+            path=thumbnail_path(job,choice['asset_id'],mark=True)
             if not 1<=len(choice['headline'])<=3:
                 raise Pending('Capa deve ter de uma a três linhas.')
             if not job.cover(data).exists():
@@ -378,16 +478,14 @@ def run_stage(job,stage,data):
             from shorts import render_short,validate_short,opening_card
             selection=read_json(f/'editorial.local.json')
             _,_,duration=probe(f/'source.mp4')
-            candidates=resolve_selection(transcript(f),{'segments':selection['short_candidates']},duration)
-            long=read_json(f/'resolved.local.json')
-            candidates=[segment for segment in candidates if segment['end']-segment['start']<=60 and
-                        any(x['start']<=segment['start'] and segment['end']<=x['end'] for x in long)]
+            candidates=short_candidates(transcript(f),selection,read_json(f/'resolved.local.json'),duration)
             if not candidates:
                 raise Pending('Nenhum candidato de até 60 segundos dentro da edição principal. Use a skill shorts para definir outro trecho.')
             anchors={item['id']:item['start_anchor'] for item in selection['short_candidates']}
-            for i,segment in enumerate(candidates[:data.get('short_limit',len(candidates))],1):
+            for i,segment in enumerate(candidates[:data.get('short_limit',1)],1):
                 name=f'{data["name"]}-Short-{i:02d}'
-                output=job.root/'exports'/f'{name}.mp4'
+                output=job.root/'shorts'/f'{name}.mp4'
+                output.parent.mkdir(exist_ok=True)
                 ass=f/f'short-{i:02d}.working.ass'
                 if not output.exists():
                     phrase=anchors[segment['id']]
@@ -396,7 +494,7 @@ def run_stage(job,stage,data):
                         build_short(job,data,name,segment,phrase,output)
                     else:
                         opening_card(ass,phrase)
-                        render_short(f/'source.mp4',name,segment['start'],segment['end'],ass=ass.relative_to(job.root))
+                        render_short(f/'source.mp4',name,segment['start'],segment['end'],ass=ass.relative_to(job.root),output_dir=output.parent)
                 validate_short(output)
                 mosaic=f/f'short-{i:02d}.working.jpg'
                 _,_,length=probe(output)
@@ -627,7 +725,7 @@ def main():
     queue=sub.add_parser('enqueue'); queue.add_argument('--job',required=True); queue.add_argument('--name',required=True)
     source=queue.add_mutually_exclusive_group(required=True); source.add_argument('--url'); source.add_argument('--from-id'); source.add_argument('--file',type=Path)
     queue.add_argument('--credits',type=Path); queue.add_argument('--rights-evidence')
-    queue.add_argument('--reuse-name'); queue.add_argument('--config',type=Path); queue.add_argument('--formats',default='long')
+    queue.add_argument('--reuse-name'); queue.add_argument('--config',type=Path); queue.add_argument('--formats',default='long,shorts')
     policy=queue.add_mutually_exclusive_group(); policy.add_argument('--publish',action='store_true'); policy.add_argument('--no-publish',action='store_true')
     queue.add_argument('--dry-run',action='store_true')
     for action in ('run','resume','start','status','cancel','validate','derive-short'):

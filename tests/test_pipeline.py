@@ -47,6 +47,40 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Tempo insuficiente'):
             compile_plan(self.root,rows,segments,{'scenes':[first,second]},lambda _:None,12,30)
 
+    def test_short_candidates_must_fit_inside_one_cut_and_duration(self):
+        from pipeline import short_candidates
+        rows=[[[1,2,' Alpha'],[25,26,' Beta'],[50,51,' Gamma'],[70,71,' Delta']]]
+        def entry(id,first,last):
+            return dict(id=id,first_block='b000',last_block='b001',start_anchor=first,end_anchor=last,purpose='Clip')
+        selection={'short_candidates':[entry('valid','Alpha','Beta'),entry('long','Alpha','Delta'),entry('outside','Gamma','Delta')]}
+        self.assertEqual([s['id'] for s in short_candidates(rows,selection,[dict(start=0,end=60)],80)],['valid'])
+
+    def test_selection_duration_is_repaired_before_render(self):
+        from pipeline import editorial_selection
+        job=Job(self.root,'test')
+        data={'config':dict(config(),editorial_mode='codex'),'formats':['long']}
+        invalid={'segments':['long']}; corrected={'segments':['shorter']}
+        with patch('pipeline.editorial',return_value=invalid),patch('pipeline.resolve_selection',side_effect=[[dict(start=0,end=780)],[dict(start=0,end=590)]]),\
+             patch('pipeline.editorial_budget'),patch('pipeline.decide',return_value=corrected) as decide:
+            result,segments=editorial_selection(job,data,[],1000,{'blocks':[]})
+        self.assertEqual(result,corrected)
+        self.assertEqual(segments,[dict(start=0,end=590)])
+        self.assertIn('780.0s',decide.call_args.args[2]['validation_error'])
+
+    def test_thumbnail_frame_is_scoped_to_its_own_job(self):
+        from pipeline import thumbnail_path
+        first=Job(self.root,'a'); second=Job(self.root,'b')
+        first.folder.mkdir(parents=True); second.folder.mkdir(parents=True)
+        def extract(*args):
+            Path(args[-1]).write_bytes(b'frame')
+        with patch('pipeline.probe',return_value=({}, {}, 100)),patch('pipeline.command',side_effect=extract),\
+             patch('pipeline.approved_path') as catalog:
+            a=thumbnail_path(first,'source-frame-10000')
+            b=thumbnail_path(second,'source-frame-10000')
+        self.assertNotEqual(a,b)
+        self.assertTrue(a.is_file() and b.is_file())
+        catalog.assert_not_called()
+
     def test_anchors_and_compiler(self):
         rows=[[[1,1.3,' God'],[1.3,1.6,' calls'],[1.6,1.9,' every'],[1.9,2.1,' sinner'],[2.1,2.4,' to'],[2.4,2.8,' repentance.']]]
         self.assertEqual(compact(rows)[0]['id'],'b000')
