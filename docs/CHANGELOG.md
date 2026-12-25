@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Agendamento conjunto do Short — 2026-12-25
+
+- Nas novas produções com publicação habilitada, o vídeo principal e o Short são agendados na mesma data e hora. O resultado registra os dois links confirmados. Os arquivos intermediários do Short ficam na pasta de trabalho do job.
+
 ## Correção do fluxo de revisão — 2026-12-25
 
 - Quando a revisão editorial pede uma correção pontual, o Codex recebe uma reserva configurável de 220 mil tokens por rodada. A preparação da correção e a revisão da nova versão compartilham essa reserva, separada do orçamento da edição original.

@@ -104,7 +104,8 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
           'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
-          'publish':bool(publish),'created_at':stamp(),'status':'queued','stages':{}}
+          'publish':bool(publish),'publish_short':bool(publish and 'shorts' in formats),
+          'created_at':stamp(),'status':'queued','stages':{}}
     if dry_run:
         return data
     if job.folder.exists() or job.movie(data).exists() or job.cover(data).exists():
@@ -584,13 +585,20 @@ def run_stage(job,stage,data):
             python=ROOT/'.local/youtube-env/Scripts/python.exe'
             if not python.is_file():
                 raise Pending('Ambiente do YouTube ausente. Execute ./scr/youtube.ps1 instalar.')
-            output=command(python,'-E','-s','-X','utf8','-B',ROOT/'scr/youtube.py','agendar',job.id,data['name'])
-            urls=re.findall(r'https://youtu\.be/[A-Za-z0-9_-]+',output)
-            confirmed=re.search(r'Agendamento confirmado: (.+? \(Brasília\))',output)
-            if not urls or not confirmed:
-                raise Pending('Agendamento sem confirmação; consulte o registro do YouTube antes de retomar.')
-            result={'status':'scheduled','published':True,'url':urls[-1],'scheduled':confirmed[1],
-                    'offer_short':not ('shorts' in data['formats'])}
+            action='agendar-producao' if data.get('publish_short') else 'agendar'
+            output=command(python,'-E','-s','-X','utf8','-B',ROOT/'scr/youtube.py',action,job.id,data['name'])
+            if action=='agendar-producao':
+                confirmed=re.search(r'^Produção agendada: (.+)$',output,re.MULTILINE)
+                if not confirmed:
+                    raise Pending('Agendamento da produção sem confirmação; consulte o registro do YouTube antes de retomar.')
+                result={'status':'scheduled','published':True,'offer_short':False,**json.loads(confirmed[1])}
+            else:
+                urls=re.findall(r'https://youtu\.be/[A-Za-z0-9_-]+',output)
+                confirmed=re.search(r'Agendamento confirmado: (.+? \(Brasília\))',output)
+                if not urls or not confirmed:
+                    raise Pending('Agendamento sem confirmação; consulte o registro do YouTube antes de retomar.')
+                result={'status':'scheduled','published':True,'url':urls[-1],'scheduled':confirmed[1],
+                        'offer_short':not ('shorts' in data['formats'])}
         save_json(f/'publication-result.local.json',result)
         from youtube import write_metadata_bundle
         write_metadata_bundle(f,job.root/'metadados'/data['name'])
@@ -639,8 +647,12 @@ def child(job,stage,timeout,attempt):
 
 def status(job):
     data=job.read()
-    return {'id':job.id,'name':data['name'],'status':data['status'],'next':next((s for s in STAGES if data['stages'].get(s,{}).get('status')!='done'),None),
+    result={'id':job.id,'name':data['name'],'status':data['status'],'next':next((s for s in STAGES if data['stages'].get(s,{}).get('status')!='done'),None),
             'stages':{s:{k:r[k] for k in ('status','elapsed','attempts','error') if k in r} for s,r in data['stages'].items()}}
+    publication=job.folder/'publication-result.local.json'
+    if data['status']=='scheduled' and publication.is_file():
+        result['publication']=read_json(publication)
+    return result
 
 
 def start_background(job):

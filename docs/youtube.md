@@ -1,10 +1,10 @@
 # Agendamento do Tomoteros
 
-Após uma edição completa, a skill `tomoteros` chama `publicar-youtube`. A meta é um vídeo por dia. A busca começa **amanhã às 18h**, no fuso `America/Sao_Paulo`, e inclui fins de semana. Qualquer programação encontrada para aquele dia ocupa a data inteira, mesmo em outro horário. Por exemplo, se sábado e segunda estão ocupados, na sexta-feira a próxima vaga será domingo.
+Após uma edição completa, a skill `tomoteros` chama `publicar-youtube`. Cada produção ocupa uma data, com o vídeo principal e o Short no mesmo horário. A busca começa **amanhã às 18h**, no fuso `America/Sao_Paulo`, e inclui fins de semana. Qualquer programação encontrada para aquele dia ocupa a data inteira, mesmo em outro horário. Por exemplo, se sábado e segunda estão ocupados, na sexta-feira a próxima vaga será domingo.
 
 O agendamento acontece na entrega de cada nova edição. O YouTube mantém o vídeo privado até a data confirmada e o computador pode ficar desligado. A integração não percorre a pasta de exports para publicar o acervo nem cria uma tarefa diária no Windows.
 
-A produção completa inclui um Short local de até 60 segundos, conforme a [skill shorts](../skills/shorts/SKILL.md). O envio do Short é acionado por pedido explícito.
+A produção completa inclui um Short local de até 60 segundos, conforme a [skill shorts](../skills/shorts/SKILL.md). Com a publicação habilitada, `agendar-producao` aguarda os dois uploads privados antes de agendar e registra os dois links na entrega. O JPEG do Short integra a entrega local. O YouTube usa um quadro do vídeo para a miniatura do Short. [Miniaturas de Shorts no YouTube](https://support.google.com/youtube/answer/10343433).
 
 ## Conexão inicial no Windows
 

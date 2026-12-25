@@ -122,7 +122,7 @@ class Launcher:
             ttk.Entry(self.details,textvariable=var).grid(row=row,column=1,columnspan=2 if row!=1 else 1,sticky='ew',padx=(12,0),pady=5)
         ttk.Button(self.details,text='Procurar…',command=lambda:self.browse(self.credits,[('JSON','*.json'),('Todos','*.*')])).grid(row=1,column=2,padx=(8,0))
         self.details.grid_remove()
-        ttk.Checkbutton(frame,text='Agendar no YouTube após a revisão editorial',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
+        ttk.Checkbutton(frame,text='Agendar vídeo principal e Short no YouTube após a revisão',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
         controls=ttk.Frame(frame); controls.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(6,12))
         self.start_btn=ttk.Button(controls,text='Iniciar produção',command=self.start); self.start_btn.pack(side='left',padx=(0,8))
         self.resume_btn=ttk.Button(controls,text='Retomar job',command=self.resume); self.resume_btn.pack(side='left',padx=(0,8))

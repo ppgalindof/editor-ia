@@ -1,4 +1,4 @@
-"""Publicação Tomoteros. Somente 'agendar' escreve no YouTube."""
+"""Publicação Tomoteros no canal vinculado."""
 import argparse
 from contextlib import contextmanager
 from datetime import UTC, datetime, time, timedelta
@@ -272,12 +272,14 @@ def digest(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def schedule(api, channel, playlist, movie, cover, body):
+def prepare_upload(api, channel, playlist, movie, cover, body):
     from googleapiclient.http import MediaFileUpload
 
     key = digest(movie)
     journal = LOCAL / f"{channel}-{key}.json"
-    signature = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest() + digest(cover)
+    signature = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    if cover is not None:
+        signature += digest(cover)
     title = body["snippet"]["title"]
     if journal.exists():
         state = read(journal)
@@ -301,7 +303,7 @@ def schedule(api, channel, playlist, movie, cover, body):
             if state.get("slot") and local_time(status["publishAt"]) == local_time(state["slot"]):
                 state["phase"] = "confirmed"
                 save(journal, state)
-                return local_time(status["publishAt"])
+                return journal, state
             raise ValueError("Já existe outro agendamento para este vídeo.")
         if state["phase"] in {"confirmed", "scheduling"}:
             raise ValueError("Agendamento anterior removido ou incerto. Confira o Studio.")
@@ -312,11 +314,25 @@ def schedule(api, channel, playlist, movie, cover, body):
         clock.sleep(10)
 
     if state["phase"] == "private":
-        api.thumbnails().set(videoId=video, media_body=MediaFileUpload(
-            str(cover), mimetype="image/jpeg")).execute(num_retries=3)
+        if cover is not None:
+            api.thumbnails().set(videoId=video, media_body=MediaFileUpload(
+                str(cover), mimetype="image/jpeg")).execute(num_retries=3)
         state["phase"] = "cover"
         save(journal, state)
-    slot = next_slot(calendar(api, playlist, title, video))
+    return journal, state
+
+
+def confirm_schedule(api, channel, playlist, journal, state, body, slot=None):
+    video = state["id"]
+    if state["phase"] == "confirmed":
+        confirmed = local_time(state["slot"])
+        if slot is not None and confirmed != slot:
+            raise ValueError("O Short já está agendado em outro horário. Confira o Studio.")
+        return confirmed
+    if slot is None:
+        slot = next_slot(calendar(api, playlist, state["title"], video))
+    elif slot <= datetime.now(UTC):
+        raise ValueError("O horário do vídeo principal passou. Confira o Short no Studio.")
     current = video_status(api, channel, video)
     if current["privacyStatus"] != "private" or current.get("publishAt"):
         raise ValueError("O vídeo mudou durante a consulta da agenda. Confira o Studio.")
@@ -340,24 +356,60 @@ def schedule(api, channel, playlist, movie, cover, body):
     return slot
 
 
+def schedule(api, channel, playlist, movie, cover, body):
+    journal, state = prepare_upload(api, channel, playlist, movie, cover, body)
+    return confirm_schedule(api, channel, playlist, journal, state, body)
+
+
+def short_package(folder, name, long_body):
+    from shorts import validate_short
+
+    items = read(folder / "shorts-result.local.json")
+    movie = ROOT / "shorts" / f"{name}-Short-01.mp4"
+    if len(items) != 1 or items[0].get("path") != movie.relative_to(ROOT).as_posix():
+        raise ValueError("Confira o Short final associado à produção.")
+    validate_short(movie)
+    title = field(items[0], "title")[:92].rstrip()
+    description = long_body["snippet"]["description"] + " #Shorts"
+    if len(description.encode()) > 5000:
+        raise ValueError("Confira o limite da descrição do Short no YouTube.")
+    return movie, {"snippet": dict(long_body["snippet"], title=f"{title} #Shorts", description=description),
+                   "status": dict(long_body["status"])}
+
+
+def schedule_production(api, channel, playlist, movie, cover, body, short_movie, short_body):
+    long_journal, long_state = prepare_upload(api, channel, playlist, movie, cover, body)
+    short_journal, short_state = prepare_upload(api, channel, playlist, short_movie, None, short_body)
+    if short_state["phase"] == "confirmed" and (long_state["phase"] != "confirmed"
+            or local_time(short_state["slot"]) != local_time(long_state["slot"])):
+        raise ValueError("O Short já tem uma programação divergente. Confira o Studio.")
+    slot = confirm_schedule(api, channel, playlist, long_journal, long_state, body)
+    confirm_schedule(api, channel, playlist, short_journal, short_state, short_body, slot)
+    return {"url": f"https://youtu.be/{long_state['id']}", "short_url": f"https://youtu.be/{short_state['id']}",
+            "scheduled": f"{slot:%d/%m/%Y %H:%M} (Brasília)"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("autorizar").add_argument("client", type=Path)
     actions.add_parser("agenda")
-    for action in ("prever", "agendar"):
+    for action in ("prever", "agendar", "agendar-producao"):
         cmd = actions.add_parser(action)
         cmd.add_argument("pasta")
         cmd.add_argument("nome")
     args = parser.parse_args()
-    if args.action in ("prever", "agendar"):
+    if args.action in ("prever", "agendar", "agendar-producao"):
+        folder = ROOT / "midia" / args.pasta
         movie, cover, body = package(args.pasta, args.nome)
         if args.action == "prever":
             print(json.dumps(body, ensure_ascii=False, indent=2))
             return
-        publication_approval(ROOT/'midia'/args.pasta)
+        publication_approval(folder)
         from editor import validate
         validate(movie)
+        if args.action == "agendar-producao":
+            short_movie, short_body = short_package(folder, args.nome, body)
     with exclusive():
         api, channel, playlist = connect(getattr(args, "client", None))
         if args.action == "agenda":
@@ -366,6 +418,9 @@ def main():
         elif args.action == "agendar":
             slot = schedule(api, channel, playlist, movie, cover, body)
             print(f"Agendamento confirmado: {slot:%d/%m/%Y %H:%M} (Brasília)")
+        elif args.action == "agendar-producao":
+            result = schedule_production(api, channel, playlist, movie, cover, body, short_movie, short_body)
+            print("Produção agendada: " + json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

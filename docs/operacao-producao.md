@@ -2,7 +2,7 @@
 
 O Python coordena a fila, dependências, transcrição, alinhamento de tempos, relatórios e YouTube. O Codex decide a montagem e opera o Resolve pelo MCP. O worker espera processos e serviços localmente, com logs e checkpoints.
 
-O worker valida a duração da seleção, as âncoras e a disposição dos cartões antes de montar. Se a validação falhar no modo Codex, envia o erro concreto para uma correção editorial delimitada. Produções completas geram uma capa com candidatos de frames reais da gravação e um Short vertical de até 60 segundos em `shorts/`; o envio do Short não é automático.
+O worker valida a duração da seleção, as âncoras e a disposição dos cartões antes de montar. Se a validação falhar no modo Codex, envia o erro concreto para uma correção editorial delimitada. Produções completas geram uma capa com candidatos de frames reais da gravação e um Short vertical de até 60 segundos em `shorts/`. Com publicação habilitada, os dois vídeos são agendados juntos.
 
 ## Iniciar pelo executável
 
@@ -15,7 +15,7 @@ Para iniciar a edição local de um arquivo pelo executável sem abrir a interfa
 Get-Content -Encoding utf8 '.local\inicio.json'
 ```
 
-O diretório do relatório deve existir. O relatório informa o ID do job, o PID e o log do worker ou o erro de inicialização. O Python executa a edição principal e o Short em segundo plano, usa a configuração local e aciona o Codex nas decisões editoriais. Para agendar o vídeo principal no canal vinculado, acrescente `--publish --credits caminho\creditos.json`. Consulte o job com `./scr/pipeline.ps1 status --job <id>`.
+O diretório do relatório deve existir. O relatório informa o ID do job, o PID e o log do worker ou o erro de inicialização. O Python executa a edição principal e o Short em segundo plano, usa a configuração local e aciona o Codex nas decisões editoriais. Para agendar os dois vídeos no canal vinculado, acrescente `--publish --credits caminho\creditos.json`. Consulte o job e os links confirmados com `./scr/pipeline.ps1 status --job <id>`.
 
 Quando o Resolve Studio está fechado, o worker o inicia com `-nogui` e aguarda a API de scripting local. A montagem cria o projeto e importa a gravação automaticamente. No painel, a conversão da fonte pelo FFmpeg aparece antes da montagem e do render. Depois da aprovação editorial, o Python inicia a exportação pela API local do Resolve a partir da mesma timeline, dispensando outra chamada ao Codex.
 
@@ -45,7 +45,7 @@ A composição `r2` garante opacidade zero antes e depois dos intervalos de cada
 
 Na validação de 0.6.0, a fixture sintética de dois cortes e uma ilustração foi montada pelo Codex CLI via MCP, com retomada a partir do checkpoint do primeiro corte. Uma decisão controlada de aprovação permitiu renderizar o mesmo projeto em 960 × 540 e 1280 × 720. Ambos os MP4 de seis segundos passaram na decodificação integral e nos perfis H.264 High, Rec.709, 30 fps, AAC estéreo e Fast Start. Em testes separados, respostas reais do Codex passaram pelos contratos de plano e revisão de prévia; a revisão retornou `adjust`. A suíte de 45 testes passou nos ambientes de edição e YouTube. A qualidade editorial de uma pregação completa ainda precisa ser medida em produção.
 
-Após um agendamento confirmado, o executável oferece a criação de um Short local. O candidato inicial usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. A montagem nativa passa pela decisão de foco do Codex e revisão da prévia vertical. Reenquadramentos variáveis e montagens ilustradas mais complexas seguem a skill `shorts`. Envio do Short exige pedido separado.
+O Short usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. A montagem nativa passa pela decisão de foco do Codex e pela revisão da prévia vertical. Reenquadramentos variáveis e montagens ilustradas mais complexas seguem a skill `shorts`. Jobs novos com publicação habilitada agendam o Short no mesmo horário do principal. Jobs criados sob a regra anterior mantêm a configuração gravada.
 
 Para reconstruir a interface, execute `./scr/build-launcher.ps1`. Requer PyInstaller e Tkinter no Python existente. O binário e os arquivos intermediários de build ficam locais e não entram no Git.
 

@@ -113,6 +113,7 @@ def prepare(job,data):
         enqueue(job.root,identifier,name,from_id=job.id,settings=settings,formats=data['formats'],publish=data['publish'])
     child_data=child.read()
     child_data.update(credits_deferred=bool(data.get('credits_deferred') or data.get('file')),revision_count=count,
+                      publish_short=data.get('publish_short',False),
                       revision_parent=job.id,revision_preparation_tokens=revision_preparation_tokens(job),
                       prior_auxiliary_tokens=data.get('prior_auxiliary_tokens',0)+sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json')))
     child.save(child_data)

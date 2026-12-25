@@ -126,6 +126,39 @@ class YouTube(unittest.TestCase):
             self.run_schedule([])
         self.assertEqual(self.http.request_sequence, [])
 
+    def test_production_schedules_both_uploads_at_the_same_time_and_resumes(self):
+        short = yt.LOCAL / 'short.mp4'
+        short.write_bytes(b'short fixture')
+        short_body = dict(self.body, snippet=dict(self.body['snippet'], title='Why mercy? #Shorts'))
+        slot = datetime.fromisoformat('2099-12-20T18:00:00-03:00')
+        confirmed = status(publishAt='2099-12-20T21:00:00Z')
+        with patch.object(yt, 'next_slot', return_value=slot) as next_slot:
+            api = self.service([EMPTY, EMPTY, SESSION, ok(id='long'), status(), ok(),
+                                EMPTY, EMPTY, SESSION, ok(id='short'), status(),
+                                EMPTY, EMPTY, status(), ok(), confirmed,
+                                status(), ok(), confirmed])
+            result = yt.schedule_production(api, 'chan', 'uploads', self.movie, self.cover, self.body, short, short_body)
+            next_slot.assert_called_once()
+        self.assertEqual(result, {'url': 'https://youtu.be/long', 'short_url': 'https://youtu.be/short',
+                                  'scheduled': '20/12/2099 18:00 (Brasília)'})
+        updates = [json.loads(request[2]) for request in self.http.request_sequence if request[1] == 'PUT'
+                   and 'publishAt' in str(request[2])]
+        self.assertEqual([(update['id'], update['status']['publishAt']) for update in updates],
+                         [('long', '2099-12-20T21:00:00+00:00'), ('short', '2099-12-20T21:00:00+00:00')])
+        self.assertEqual(sum('thumbnails/set' in request[0] for request in self.http.request_sequence), 1)
+        api = self.service([confirmed, confirmed])
+        self.assertEqual(yt.schedule_production(api, 'chan', 'uploads', self.movie, self.cover, self.body, short, short_body), result)
+        self.assertEqual([request[1] for request in self.http.request_sequence], ['GET', 'GET'])
+
+        short_journal = yt.LOCAL / f'chan-{yt.digest(short)}.json'
+        pending = yt.read(short_journal)
+        pending.pop('slot')
+        yt.save(short_journal, dict(pending, phase='cover'))
+        api = self.service([confirmed, status(), status(), ok(), confirmed])
+        self.assertEqual(yt.schedule_production(api, 'chan', 'uploads', self.movie, self.cover, self.body, short, short_body), result)
+        writes = [json.loads(request[2]) for request in self.http.request_sequence if request[1] != 'GET']
+        self.assertEqual([write['id'] for write in writes], ['short'])
+
     def test_thumbnail_failure_resumes_without_reupload(self):
         from googleapiclient.errors import HttpError
         with self.assertRaises(HttpError):

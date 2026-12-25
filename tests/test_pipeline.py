@@ -260,6 +260,16 @@ class PipelineTests(unittest.TestCase):
             bundle=read_json(self.root/'metadados'/'Job'/'metadados.json')
             self.assertEqual(bundle['publicacao']['url'],'https://youtu.be/test')
             call.assert_called_once()
+        data=job.read()
+        data.update(formats=['long','shorts'],publish_short=True)
+        confirmations={'url':'https://youtu.be/test','short_url':'https://youtu.be/short',
+                       'scheduled':'22/12/2026 18:00 (Brasília)'}
+        with patch('pipeline.command',return_value='Produção agendada: '+json.dumps(confirmations)) as call:
+            run_stage(job,'publish',data)
+            self.assertIn('agendar-producao',call.call_args.args)
+            result=read_json(job.folder/'publication-result.local.json')
+            self.assertEqual(result['short_url'],confirmations['short_url'])
+            self.assertFalse(result['offer_short'])
         job.cancel.touch()
         with self.assertRaisesRegex(ValueError,'cancelado'):
             run(job)
@@ -389,7 +399,8 @@ class PipelineTests(unittest.TestCase):
                 run_stage(job,stage,job.read())
                 return {'status':'done'}
             with patch('pipeline.child',side_effect=publish_only),patch('pipeline.command',return_value=
-                    'https://youtu.be/test\nAgendamento confirmado: 22/12/2026 18:00 (Brasília)'):
+                    'Produção agendada: '+json.dumps({'url':'https://youtu.be/test','short_url':'https://youtu.be/short',
+                                                      'scheduled':'22/12/2026 18:00 (Brasília)'})):
                 resumed=run(job,resume=True)
             self.assertEqual(resumed['status'],'scheduled',resumed)
             self.assertEqual(movie.stat().st_mtime_ns,prior)
