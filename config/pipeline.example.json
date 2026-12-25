@@ -16,5 +16,6 @@
   "max_attempts": 2,
   "max_prompt_chars": 100000,
   "max_auxiliary_tokens": 220000,
+  "max_revision_auxiliary_tokens": 220000,
   "publish": false
 }

@@ -51,7 +51,8 @@ def config(overrides=None):
             raise ValueError('Configuração contém campos desconhecidos.')
         result.update(extra)
     if result['editorial_mode'] not in ('manual','codex') or any(type(result[k]) is not int or result[k]<=0 for k in
-            ('stage_timeout_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars','max_auxiliary_tokens')):
+            ('stage_timeout_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars',
+             'max_auxiliary_tokens','max_revision_auxiliary_tokens')):
         raise ValueError('Configuração de pipeline inválida.')
     if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial')):
         raise ValueError('Configuração booleana inválida.')
@@ -149,15 +150,34 @@ def selected_text(rows, cuts):
             for a,b,title in cuts]
 
 
-def editorial_budget(job,cfg):
-    spent=sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json'))
-    if spent>=cfg['max_auxiliary_tokens']:
+def revision_preparation_tokens(job):
+    return sum(read_json(path).get('auxiliary',0)
+               for phase in ('revision','revision-repair')
+               for path in job.phase(phase).glob('*.metrics.json'))
+
+
+def editorial_budget(job,cfg,preparing_revision=False):
+    if preparing_revision:
+        spent=revision_preparation_tokens(job)
+        if spent>=cfg['max_revision_auxiliary_tokens']:
+            raise Pending('Orçamento da correção editorial atingido; forneça decisão manual ou revise a configuração.')
+        return
+
+    data=job.read()
+    spent=sum(read_json(path).get('auxiliary',0) for path in job.control.glob('*/*.metrics.json')
+              if path.parent.name not in ('revision','revision-repair'))
+    if data.get('revision_parent'):
+        spent+=data.get('revision_preparation_tokens',0)
+        limit=cfg.get('max_revision_auxiliary_tokens',cfg['max_auxiliary_tokens'])
+        if spent>=limit:
+            raise Pending('Orçamento da versão corrigida atingido; forneça decisão manual ou revise a configuração.')
+    elif spent>=cfg['max_auxiliary_tokens']:
         raise Pending('Orçamento editorial auxiliar atingido; forneça decisão manual ou revise a configuração.')
 
 
 def editorial(job,phase,context,cfg,images=()):
     if cfg['editorial_mode']=='codex' and not (job.phase(phase)/f'{phase}.json').exists():
-        editorial_budget(job,cfg)
+        editorial_budget(job,cfg,preparing_revision=phase=='revision')
     return decide(job.phase(phase),phase,context,cfg,images,job.root)
 
 

@@ -55,7 +55,7 @@ def validate_revision_selection(segments, corrected):
 
 
 def prepare(job,data):
-    from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config, source_frame_record, short_candidates, editorial_budget
+    from pipeline import Job, enqueue, editorial, assets_for, candidate_mosaics, config, source_frame_record, short_candidates, editorial_budget, revision_preparation_tokens
     from etapa_ia import decide
     f=job.folder; settings=dict(config(),**data['config']); settings['render_backend']='resolve_mcp'
     directory=job.phase('revision'); directory.mkdir(exist_ok=True)
@@ -101,7 +101,7 @@ def prepare(job,data):
         direction=validate_proposal(proposal)
     except ValueError as exc:
         repair=job.phase('revision-repair')
-        if not (repair/'revision.json').exists(): editorial_budget(job,settings)
+        if not (repair/'revision.json').exists(): editorial_budget(job,settings,preparing_revision=True)
         proposal=decide(repair,'revision',dict(context,previous_decision=proposal,validation_error=str(exc)),settings,images,job.root)
         direction=validate_proposal(proposal)
     count=data.get('revision_count',0)+1
@@ -113,7 +113,8 @@ def prepare(job,data):
         enqueue(job.root,identifier,name,from_id=job.id,settings=settings,formats=data['formats'],publish=data['publish'])
     child_data=child.read()
     child_data.update(credits_deferred=bool(data.get('credits_deferred') or data.get('file')),revision_count=count,
-                      revision_parent=job.id,prior_auxiliary_tokens=data.get('prior_auxiliary_tokens',0)+sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json')))
+                      revision_parent=job.id,revision_preparation_tokens=revision_preparation_tokens(job),
+                      prior_auxiliary_tokens=data.get('prior_auxiliary_tokens',0)+sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json')))
     child.save(child_data)
     for phase,decision in [('selection',proposal['selection']),('direction',direction),('metadata',proposal['metadata']),
                            ('creative',{'direction':direction,'metadata':proposal['metadata']})]:

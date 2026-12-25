@@ -25,6 +25,38 @@ class PipelineTests(unittest.TestCase):
     def setUp(self):
         tmp=TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.root=Path(tmp.name)
 
+    def test_automatic_revision_has_a_separate_budget_shared_with_its_new_version(self):
+        from etapa_ia import Pending
+        from pipeline import editorial, editorial_budget, revision_preparation_tokens
+
+        settings=dict(config(),editorial_mode='codex',max_auxiliary_tokens=100,max_revision_auxiliary_tokens=60)
+        original=Job(self.root,'original')
+        revised=Job(self.root,'revised')
+        original.phase('review').mkdir(parents=True)
+        original.phase('revision').mkdir()
+        original.phase('revision-repair').mkdir()
+        revised.phase('timeline').mkdir(parents=True)
+        revised.phase('review').mkdir()
+        original.save({'config':settings})
+        save_json(original.phase('review')/'review-01.metrics.json',{'auxiliary':105})
+
+        with self.assertRaisesRegex(Pending,'Orçamento editorial auxiliar'):
+            editorial_budget(original,settings)
+        with patch('pipeline.decide') as decide:
+            editorial(original,'revision',{},settings)
+            decide.assert_called_once()
+
+        save_json(original.phase('revision')/'revision-01.metrics.json',{'auxiliary':30})
+        editorial_budget(original,settings,preparing_revision=True)
+        save_json(original.phase('revision-repair')/'revision-01.metrics.json',{'auxiliary':10})
+        revised.save({'config':settings,'revision_parent':original.id,
+                      'revision_preparation_tokens':revision_preparation_tokens(original)})
+        save_json(revised.phase('timeline')/'timeline-01.metrics.json',{'auxiliary':19})
+        editorial_budget(revised,settings)
+        save_json(revised.phase('review')/'review-01.metrics.json',{'auxiliary':1})
+        with self.assertRaisesRegex(Pending,'Orçamento da versão corrigida'):
+            editorial_budget(revised,settings)
+
     def test_compiler_serializes_overlapping_cards(self):
         rows=[[[1,2,' Alpha'],[3,4,' Beta'],[6,7,' Gamma'],[8,9,' Later'],[10,11,' Delta']]]
         segments=[dict(id='one',start=0,end=12,title='Reading')]
