@@ -13,7 +13,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from urllib.parse import urlsplit
 from ambiente import production_environment, powershell, executable
-from monitor import STAGES, LABELS, STATES, snapshot, brief_error
+from monitor import STAGES, LABELS, STATES, snapshot, brief_error, production_progress
 from jsonio import save_json
 
 
@@ -127,6 +127,15 @@ class Launcher:
         self.start_btn=ttk.Button(controls,text='Iniciar produção',command=self.start); self.start_btn.pack(side='left',padx=(0,8))
         self.resume_btn=ttk.Button(controls,text='Retomar job',command=self.resume); self.resume_btn.pack(side='left',padx=(0,8))
         ttk.Button(controls,text='Cancelar',command=self.cancel).pack(side='left',padx=(0,8))
+        self.tray=None
+        if os.name=='nt':
+            from windows_tray import ICON_PATH, TrayIcon
+            root.iconbitmap(default=str(ICON_PATH))
+            try: self.tray=TrayIcon()
+            except OSError: pass
+        root.protocol('WM_DELETE_WINDOW',self.close_window)
+        if self.tray:
+            ttk.Button(controls,text='Minimizar para a bandeja',command=self.hide_window).pack(side='left',padx=(0,8))
         ttk.Button(controls,text='Abrir exports',command=lambda:os.startfile(ROOT/'exports')).pack(side='right')
         ttk.Button(controls,text='Abrir mídia',command=self.open_media).pack(side='right',padx=(0,8))
         ttk.Label(frame,text='Job').grid(row=8,column=0,sticky='w')
@@ -134,7 +143,7 @@ class Launcher:
         ttk.Button(frame,text='Abrir pendências',command=self.open_job).grid(row=8,column=2,padx=(8,0))
         self.status=tk.StringVar(value='Pronto para iniciar.')
         ttk.Label(frame,textvariable=self.status,wraplength=740).grid(row=9,column=0,columnspan=3,sticky='w',pady=(12,5))
-        self.progress=ttk.Progressbar(frame,maximum=len(STAGES)); self.progress.grid(row=10,column=0,columnspan=3,sticky='ew')
+        self.progress=ttk.Progressbar(frame,maximum=100); self.progress.grid(row=10,column=0,columnspan=3,sticky='ew')
         self.activity=tk.StringVar(value='Nenhuma etapa em execução')
         ttk.Label(frame,textvariable=self.activity,font=('Segoe UI',12,'bold'),wraplength=820).grid(row=11,column=0,columnspan=3,sticky='w',pady=(12,4))
         self.tokens=tk.StringVar(value='Codex: consumo de tokens ainda não registrado')
@@ -147,6 +156,21 @@ class Launcher:
         self.log.tag_configure('Python local',foreground='#166b40',font=('Consolas',10,'bold'))
         self.log.tag_configure('Codex',foreground='#205ab0',font=('Consolas',10,'bold'))
         self.refresh_jobs(); root.after(700,self.tick)
+
+    def hide_window(self):
+        if self.tray and self.tray.visible:
+            self.root.withdraw()
+        else:
+            self.root.iconify()
+
+    def show_window(self):
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
+
+    def close_window(self):
+        if self.tray: self.tray.close()
+        self.root.destroy()
 
     def toggle_details(self):
         if self.advanced.get(): self.details.grid()
@@ -251,6 +275,14 @@ class Launcher:
         return True
 
     def tick(self):
+        # Native window callbacks run inside Tk's Windows message dispatch.
+        # Apply their actions here, outside that callback.
+        action=self.tray.take_action() if self.tray else None
+        if action=='menu': action=self.tray.menu()
+        if action=='quit':
+            self.close_window()
+            return
+        if action=='show': self.show_window()
         try:
             self.poll()
         except (OSError,ValueError,KeyError) as exc:
@@ -288,10 +320,17 @@ class Launcher:
                         linked=json.loads(successor_state.read_text(encoding='utf8'))
                         if self.running or linked.get('status') in ('queued','running','retryable_error'):
                             self.refresh_jobs(); self.job.set(successor); return
-                done=sum(r.get('status')=='done' for r in stages.values()); self.progress['value']=done
-                next_stage=next((s for s in STAGES if stages.get(s,{}).get('status')!='done'),None)
+                media=ROOT/'midia'/identifier
+                next_stage,done,percent=production_progress(path.parent,state,media)
+                self.progress['value']=percent
                 record=stages.get(next_stage,{}) if next_stage else {}
-                status=state['status']; text=f'{STATES.get(status,status)} — {LABELS.get(next_stage,"Concluído")} ({done}/{len(STAGES)})'
+                status=state['status']; status_label=STATES.get(status,status)
+                stage_label=LABELS.get(next_stage,'Concluído')
+                if self.short_job==identifier:
+                    status_label='Executando'; stage_label='Shorts'
+                text=f'{status_label} — {stage_label} · {percent}% geral ({done}/{len(STAGES)} etapas)'
+                if self.tray:
+                    self.tray.update(f'Editor IA · {percent}% geral\n{stage_label} — {status_label}')
                 if record.get('error') and record.get('status')!='running': text+='\n'+brief_error(record['error'])
                 if status=='blocked' and next_stage in ('render','review'):
                     review_name='preview-review.local.json' if next_stage=='render' else 'review.local.json'
@@ -302,13 +341,15 @@ class Launcher:
                             issues=review.get('issues',[])
                             text+='\nRevisão pendente · '+(brief_error(issues[0]) if issues else 'Consulte as pendências.')
                 self.status.set(text)
-                entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None,ROOT/'midia'/identifier)
+                entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None,media)
                 self.activity.set(activity); self.tokens.set(tokens); self.show_log(identifier,entries)
             except (OSError,ValueError,KeyError): pass
         else:
             self.status.set('Criando produção…' if self.running else 'Pronto para iniciar.')
             self.progress['value']=0; self.activity.set('Python local — Preparando a fila' if self.running else 'Nenhuma etapa em execução')
             self.tokens.set('Codex: consumo de tokens ainda não registrado'); self.show_log(identifier,[])
+            if self.tray:
+                self.tray.update('Editor IA · 0% geral\nPreparando a fila' if self.running else 'Editor IA · Pronto para iniciar')
 
 
 def main():

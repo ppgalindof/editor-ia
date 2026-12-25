@@ -23,6 +23,8 @@ O executável abre a fila sem exigir terminal. Mostra a etapa atual e o erro ou 
 
 O painel de acompanhamento identifica **Python local** durante as operações executadas pelo worker e **Codex** somente enquanto houver uma chamada editorial da CLI em andamento. O log registra horário, início e término das etapas e duração, além dos tokens informados por chamada. O total distingue entrada nova + saída e entrada em cache. Chamadas em andamento ou sem telemetria aparecem explicitamente. Selecione um job anterior para consultar seu histórico sem reiniciar a produção.
 
+Use **Minimizar para a bandeja** para ocultar a janela mantendo o acompanhamento. Passe o mouse sobre o ícone do Editor IA para ver a etapa e o percentual geral do job selecionado. Cada etapa tem o mesmo peso na barra, e o progresso informado pelo Resolve durante o render final conta como fração da etapa. Abra a janela pelo ícone ou pelo menu da bandeja.
+
 O aplicativo localiza diretamente o Python do projeto `../transcritor` ou o executável indicado em `EDITOR_PYTHON`. Acrescenta ao ambiente os caminhos locais do FFmpeg e Codex. A geração de capa usa PowerShell 7 quando disponível ou o Windows PowerShell instalado com o sistema. Para identificar uma dependência ausente, o erro indica o nome do executável.
 
 Para novas produções, `render_backend: "resolve_mcp"` e `resolve_editorial: true` são os padrões. Mantenha o DaVinci Resolve Studio instalado, com o servidor `ResolveMCP.exe` e acesso à API local. Se o Resolve estiver no gerenciador de projetos e a API ainda não estiver pronta, abra um projeto vazio e retome. Jobs gravados anteriormente mantêm a configuração original. `render_backend: "ffmpeg"` permite executar as receitas anteriores quando solicitado.

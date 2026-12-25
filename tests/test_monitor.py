@@ -6,10 +6,27 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
-from monitor import snapshot
+from monitor import STAGES, production_progress, snapshot
 
 
 class MonitorTests(unittest.TestCase):
+    def test_overall_progress_uses_completed_stages_and_current_final_render(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp); media=control/'media'; media.mkdir()
+            started=datetime.now(timezone.utc)
+            state={'status':'running','name':'Sermon','stages':{stage:{'status':'done'} for stage in STAGES[:6]}}
+            state['stages']['render']={'status':'running','started_at':started.isoformat()}
+            preview=control/'resolve'; preview.mkdir()
+            (preview/'preview.progress.json').write_text(json.dumps({'render_status':'Rendering','percent':80}))
+            self.assertEqual(production_progress(control,state,media),('render',6,50))
+            report=media/'progresso.local.json'
+            report.write_text(json.dumps({'render_status':'Rendering','percent':72}))
+            self.assertEqual(production_progress(control,state,media),('render',6,56))
+            state['stages']['render']['started_at']=(started+timedelta(minutes=1)).isoformat()
+            self.assertEqual(production_progress(control,state,media),('render',6,50))
+            state['stages']={stage:{'status':'done'} for stage in STAGES}
+            self.assertEqual(production_progress(control,state,media),(None,12,100))
+
     def test_local_and_codex_activity_with_reported_tokens(self):
         with TemporaryDirectory() as tmp:
             control=Path(tmp)

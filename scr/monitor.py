@@ -48,6 +48,34 @@ def file_created(path):
     return getattr(stat,'st_birthtime',stat.st_ctime)
 
 
+def production_progress(control,state,media):
+    stages=state.get('stages',{})
+    done=sum(stages.get(stage,{}).get('status')=='done' for stage in STAGES)
+    stage=next((stage for stage in STAGES if stages.get(stage,{}).get('status')=='running'),None)
+    if stage is None:
+        stage=next((stage for stage in STAGES if stages.get(stage,{}).get('status')!='done'),None)
+    record=stages.get(stage,{})
+    fraction=0
+    if state.get('status')=='running' and record.get('status')=='running':
+        progress=None
+        if stage=='render':
+            progress=media/'progresso.local.json'
+        elif stage=='shorts' and state.get('name'):
+            progress=control/'shorts'/f'{state["name"]}-Short-01.progress.json'
+        if progress is not None:
+            try:
+                if progress.stat().st_mtime>=timestamp(record.get('started_at')):
+                    report=json.loads(progress.read_text(encoding='utf8'))
+                    render_status=str(report.get('render_status','')).casefold()
+                    if report.get('status')=='validado' or render_status in ('complete','completed'):
+                        fraction=1
+                    elif render_status=='rendering' and type(report.get('percent')) in (int,float):
+                        fraction=min(1,max(0,report['percent']/100))
+            except (OSError,ValueError): pass
+    percent=min(99,int(100*(done+fraction)/len(STAGES))) if done<len(STAGES) else 100
+    return stage,done,percent
+
+
 def snapshot(control,state,short_started=None,media=None):
     """Reconstruct the stage/CLI history without reading prompts or model output."""
     entries=[]
