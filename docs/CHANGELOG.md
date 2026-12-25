@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Correção do fluxo de revisão — 2026-12-25
+
+- Quando a revisão editorial pede uma correção pontual, o Codex recebe uma reserva configurável de 220 mil tokens por rodada. A preparação da correção e a revisão da nova versão compartilham essa reserva, separada do orçamento da edição original.
+- Jobs bloqueados por falta de orçamento na preparação da correção podem usar a reserva ao serem retomados no Editor IA. A aprovação editorial da versão final continua sendo exigida para agendar o vídeo principal.
+
 ## Validação do executável — 2026-12-23
 
 - O painel mantém a atualização após erros transitórios de leitura e mostra o percentual real de renderização informado pelo Resolve.
