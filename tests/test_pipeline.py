@@ -57,6 +57,41 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(Pending,'Orçamento da versão corrigida'):
             editorial_budget(revised,settings)
 
+    def test_resolve_short_keeps_only_the_final_export_in_the_shorts_folder(self):
+        from pipeline import finalize_resolve_short
+
+        job=Job(self.root,'test')
+        name='Sermon-Short-01'
+        output=self.root/'shorts'/f'{name}.mp4'
+        output.parent.mkdir()
+        work=job.phase('shorts')
+        work.mkdir(parents=True)
+        legacy_raw=output.with_suffix('.working.mp4')
+        archived_raw=work/legacy_raw.name
+
+        def render(job,data,name,segment,phrase,target):
+            target.with_suffix('.working.mp4').write_bytes(b'raw')
+            target.write_bytes(b'final')
+
+        with patch('resolve_worker.build_short',side_effect=render) as build,patch('shorts.validate_short'):
+            finalize_resolve_short(job,{},name,{},'Faith',output)
+            self.assertEqual(build.call_args.args[-1],work/output.name)
+            self.assertEqual(list(output.parent.iterdir()),[output])
+            self.assertEqual(archived_raw.read_bytes(),b'raw')
+
+            archived_raw.replace(legacy_raw)
+            save_json(work/f'{name}.receipt.json',{'output':str(legacy_raw)})
+            finalize_resolve_short(job,{},name,{},'Faith',output)
+            build.assert_called_once()
+            self.assertEqual(list(output.parent.iterdir()),[output])
+            self.assertEqual(archived_raw.read_bytes(),b'raw')
+
+            output.unlink()
+            finalize_resolve_short(job,{},name,{},'Faith',output)
+            self.assertEqual(build.call_args.args[-1],output)
+            self.assertEqual(list(output.parent.iterdir()),[output])
+            self.assertEqual(archived_raw.read_bytes(),b'raw')
+
     def test_compiler_serializes_overlapping_cards(self):
         rows=[[[1,2,' Alpha'],[3,4,' Beta'],[6,7,' Gamma'],[8,9,' Later'],[10,11,' Delta']]]
         segments=[dict(id='one',start=0,end=12,title='Reading')]

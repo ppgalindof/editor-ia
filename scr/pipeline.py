@@ -330,6 +330,31 @@ def stage_outputs(stage,job,data):
     return {str(path.relative_to(job.root)).replace('\\','/'):digest(path) for path in paths if path.is_file()}
 
 
+def finalize_resolve_short(job,data,name,segment,phrase,output):
+    from resolve_worker import build_short
+    from shorts import validate_short
+
+    directory=job.phase('shorts')
+    directory.mkdir(exist_ok=True)
+    staged=directory/output.name
+    archived_raw=staged.with_suffix('.working.mp4')
+    legacy_raw=output.with_suffix('.working.mp4')
+    receipt=directory/f'{name}.receipt.json'
+    if not output.exists():
+        if receipt.exists() and Path(read_json(receipt)['output']).resolve()==legacy_raw.resolve():
+            if archived_raw.is_file() and not legacy_raw.exists():
+                archived_raw.replace(legacy_raw)
+            build_short(job,data,name,segment,phrase,output)
+        else:
+            if not staged.is_file():
+                build_short(job,data,name,segment,phrase,staged)
+            validate_short(staged)
+            staged.replace(output)
+    validate_short(output)
+    if legacy_raw.is_file() and not archived_raw.exists():
+        legacy_raw.replace(archived_raw)
+
+
 def run_stage(job,stage,data):
     f=job.folder; cfg=data['config']; f.mkdir(parents=True,exist_ok=True)
     original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
@@ -509,14 +534,13 @@ def run_stage(job,stage,data):
                 ass=f/f'short-{i:02d}.working.ass'
                 phrase=anchors[segment['id']]
                 title=short_title(phrase,title_fallback)
-                if not output.exists():
-                    if cfg.get('render_backend')=='resolve_mcp':
-                        from resolve_worker import build_short
-                        build_short(job,data,name,segment,phrase,output)
-                    else:
+                if cfg.get('render_backend')=='resolve_mcp':
+                    finalize_resolve_short(job,data,name,segment,phrase,output)
+                else:
+                    if not output.exists():
                         opening_card(ass,phrase)
                         render_short(f/'source.mp4',name,segment['start'],segment['end'],ass=ass.relative_to(job.root),output_dir=output.parent)
-                validate_short(output)
+                    validate_short(output)
                 mosaic=f/f'short-{i:02d}.working.jpg'
                 _,_,length=probe(output)
                 preview(output,[min(length-.05,length*t) for t in (.1,.35,.65,.9)],mosaic)
