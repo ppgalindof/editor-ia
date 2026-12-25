@@ -76,7 +76,7 @@ def prepare(job,data):
     context={'review':review,'selection':selection,'direction':direction,
              'metadata':read_json(f/'publicacao.local.json'),'segments':segments,'blocks':selected_blocks,'candidates':candidates,
              'requirements':{'long_max_seconds':600,'short_required':'shorts' in data['formats'],'short_max_seconds':59.8,
-                             'thumbnail_preference':'Prefer a clear real frame from thumbnail_frames with the pregador template when revising the cover.'}}
+                             'thumbnail_preference':'Use the historico template modeled after King of the Jews, with a distinct licensed image or clear source frame.'}}
     evidence=[Path(p) for p in preview_images] if stage=='render' else [f/'qa-mosaic.working.jpg',job.cover(data)]
     images=[*evidence,*mosaics]
     proposal=editorial(job,'revision',context,settings,images)
@@ -93,8 +93,7 @@ def prepare(job,data):
         used={s['asset_id'] for s in direction['scenes'] if s['asset_id']}|{thumbnail['asset_id']}
         if not thumbnail['asset_id'] or not used<=selected_ids or not 1<=len(thumbnail['headline'])<=3:
             raise Pending('Correção visual não contém uma capa e ativos aprovados.')
-        if thumbnail['asset_id'].startswith('source-frame-') and thumbnail['template']!='pregador':
-            raise ValueError('Um frame real deve usar o modelo pregador.')
+        thumbnail['template']='historico'
         with TemporaryDirectory(dir=directory) as tmp:
             compile_plan(Path(tmp),rows,corrected,direction,lambda asset:approved_path(job.root,asset),duration,fps)
         return direction
@@ -111,7 +110,7 @@ def prepare(job,data):
     child=Job(job.root,identifier)
     if not child.state.exists():
         name=f'{data["name"]}-v{count+1}'
-        enqueue(job.root,identifier,name,from_id=job.id,settings=settings,formats=data['formats'],publish=data['publish'],rights_evidence=data.get('rights_evidence'))
+        enqueue(job.root,identifier,name,from_id=job.id,settings=settings,formats=data['formats'],publish=data['publish'])
     child_data=child.read()
     child_data.update(credits_deferred=bool(data.get('credits_deferred') or data.get('file')),revision_count=count,
                       revision_parent=job.id,prior_auxiliary_tokens=data.get('prior_auxiliary_tokens',0)+sum(read_json(p).get('auxiliary',0) for p in job.control.glob('*/*.metrics.json')))

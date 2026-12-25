@@ -24,7 +24,7 @@ def catalog(folder, term='', limit=12):
     cache.parent.mkdir(exist_ok=True)
     old = json.loads(cache.read_text(encoding='utf8')) if cache.exists() else {}
     items = {}
-    for pattern in ('midia/*', 'midia/*/*', 'referencias-visuais/*', 'exports/*-thumbnail.jpg'):
+    for pattern in ('midia/*', 'midia/*/*', 'referencias-visuais/*', 'thumbnails/*-thumbnail.jpg'):
         for path in Path('.').glob(pattern):
             if path.suffix.lower() not in ('.jpg','.png','.jpeg','.webp') or '.working.' in path.name:
                 continue

@@ -18,7 +18,7 @@ from alinhamento import compact, compile_plan, resolve_selection
 from ambiente import powershell
 from catalogo import approved_path, approved_record, search, register
 from editor import probe, transcript, transcribe, preview, validate, command
-from etapa_ia import decide, read_json, Pending
+from etapa_ia import decide, read_json, EditorialTimeout, Pending
 from fonte import canonical, ingest, save_json
 from jsonio import replace_file
 from montagem_canal import build, parse
@@ -75,12 +75,12 @@ class Job:
     def read(self): return read_json(self.state)
     def save(self,data): save_json(self.state,data)
     def movie(self,data): return self.root/'exports'/f'{data["name"]}.mp4'
-    def cover(self,data): return self.movie(data).with_name(f'{data["name"]}-thumbnail.jpg')
+    def cover(self,data): return self.root/'thumbnails'/f'{data["name"]}-thumbnail.jpg'
     def phase(self,name): return self.control/name
 
 
 def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, settings=None,
-            formats=('long',), publish=False, dry_run=False, file=None, credits=None, rights_evidence=None):
+            formats=('long',), publish=False, dry_run=False, file=None, credits=None):
     job=Job(root,identifier)
     simple(name)
     if sum(map(bool,(url,from_id,file)))!=1 or 'long' not in formats or set(formats)-{'long','shorts'}:
@@ -102,7 +102,7 @@ def enqueue(root, identifier, name, url=None, from_id=None, reuse_name=None, set
     data={'version':'0.6.4','id':identifier,'name':name,'url':canonical(url) if url else None,
           'file':str(Path(file).resolve()) if file else None,'credits_file':str(Path(credits).resolve()) if credits else None,
           'credits_deferred':bool(file),
-          'rights_evidence':rights_evidence,'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
+          'from_id':from_id,'reuse_name':reuse_name,'formats':list(formats),'config':settings or config(),
           'publish':bool(publish),'created_at':stamp(),'status':'queued','stages':{}}
     if dry_run:
         return data
@@ -216,7 +216,7 @@ def source_frame_record(job,identifier):
     stream=json.loads(command('ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height',
                               '-of','json',path))['streams'][0]
     return {'id':identifier,'title':f'Real source frame at {int(identifier.rsplit("-",1)[1])/1000:.3f}s',
-            'author':'Original recording','license':'Source recording; publication depends on sermon rights',
+            'author':'Original recording','license':'Source recording',
             'source_url':'','evidence_url':'','attribution':'','restrictions':'Thumbnail for this sermon only',
             'tags':'real preacher frame','width':stream['width'],'height':stream['height']}
 
@@ -339,8 +339,6 @@ def run_stage(job,stage,data):
                     save_json(f/'creditos.json',dict.fromkeys(CREDIT_FIELDS,''))
         else:
             ingest(f,data['url'])
-        if data.get('rights_evidence') and not (f/'direitos.local.json').exists():
-            save_json(f/'direitos.local.json',{'approved':True,'evidence':data['rights_evidence']})
         video,audio,duration=probe(f/'source.mp4')
         credits=read_json(f/'creditos.json')
         if not video or not audio or duration<=0:
@@ -394,11 +392,9 @@ def run_stage(job,stage,data):
                 thumbnail=result['thumbnail']['asset_id']
                 if not thumbnail:
                     raise Pending('Falta candidato de capa aprovado.')
-                if thumbnail.startswith('source-frame-'):
-                    if result['thumbnail']['template']!='pregador':
-                        raise ValueError('Um frame real deve usar o modelo pregador.')
-                elif not data.get('revision_parent') and any(item['asset_id']==thumbnail for item in context['recent_thumbnails']):
+                if not thumbnail.startswith('source-frame-') and not data.get('revision_parent') and any(item['asset_id']==thumbnail for item in context['recent_thumbnails']):
                     raise ValueError('A fotografia ou obra da capa foi usada recentemente; escolha outro candidato.')
+                result['thumbnail']['template']='historico'
                 for scene in result['scenes']:
                     if scene['asset_id']: approved_path(job.root,scene['asset_id'])
                 thumbnail_path(job,thumbnail)
@@ -436,8 +432,8 @@ def run_stage(job,stage,data):
                 if credit not in result['descricao']:
                     result['descricao']+='\n'+credit
             save_json(f/'publicacao.local.json',result)
-        from youtube import metadata
-        metadata(f,require_credits=not data.get('credits_deferred'))
+        from youtube import write_metadata_bundle
+        write_metadata_bundle(f,job.root/'metadados'/data['name'],require_credits=not data.get('credits_deferred'))
     elif stage=='plan':
         v,_,duration=probe(f/'source.mp4')
         fps=Fraction(v['avg_frame_rate'])
@@ -458,8 +454,11 @@ def run_stage(job,stage,data):
         else:
             build(f.relative_to(job.root),data['name'])
     elif stage=='thumbnail':
+        job.cover(data).parent.mkdir(exist_ok=True)
         if reuse:
-            copy(job.root/'exports'/f'{reuse}-thumbnail.jpg',job.cover(data))
+            previous=job.root/'thumbnails'/f'{reuse}-thumbnail.jpg'
+            if not previous.is_file(): previous=job.root/'exports'/f'{reuse}-thumbnail.jpg'
+            copy(previous,job.cover(data))
         else:
             choice=read_json(f/'direction.local.json')['thumbnail']
             path=thumbnail_path(job,choice['asset_id'],mark=True)
@@ -468,15 +467,16 @@ def run_stage(job,stage,data):
             if not job.cover(data).exists():
                 # Bind parameters in PowerShell with array syntax from JSON, never shell interpolation.
                 request=job.control/'thumbnail-request.json'
-                save_json(request,dict(choice,image=str(path),output=str(job.cover(data))))
+                save_json(request,dict(choice,template='historico',image=str(path),output=str(job.cover(data))))
                 command(powershell(),'-NoProfile','-ExecutionPolicy','Bypass','-File',ROOT/'scr/pipeline-thumbnail.ps1',request)
     elif stage=='shorts':
         made=[]
         if 'shorts' in data['formats']:
             if reuse:
                 raise Pending('Selecione candidatos a Shorts no contrato editorial do job.')
-            from shorts import render_short,validate_short,opening_card
+            from shorts import render_short,validate_short,opening_card,short_title,short_cover
             selection=read_json(f/'editorial.local.json')
+            title_fallback=read_json(f/'publicacao.local.json')['titulo']
             _,_,duration=probe(f/'source.mp4')
             candidates=short_candidates(transcript(f),selection,read_json(f/'resolved.local.json'),duration)
             if not candidates:
@@ -487,8 +487,9 @@ def run_stage(job,stage,data):
                 output=job.root/'shorts'/f'{name}.mp4'
                 output.parent.mkdir(exist_ok=True)
                 ass=f/f'short-{i:02d}.working.ass'
+                phrase=anchors[segment['id']]
+                title=short_title(phrase,title_fallback)
                 if not output.exists():
-                    phrase=anchors[segment['id']]
                     if cfg.get('render_backend')=='resolve_mcp':
                         from resolve_worker import build_short
                         build_short(job,data,name,segment,phrase,output)
@@ -499,15 +500,16 @@ def run_stage(job,stage,data):
                 mosaic=f/f'short-{i:02d}.working.jpg'
                 _,_,length=probe(output)
                 preview(output,[min(length-.05,length*t) for t in (.1,.35,.65,.9)],mosaic)
-                thumbnail=output.with_name(output.stem+'-thumbnail.jpg')
+                thumbnail=job.root/'thumbnails'/f'{output.stem}-thumbnail.jpg'
+                thumbnail.parent.mkdir(exist_ok=True)
                 if not thumbnail.exists():
-                    command('ffmpeg','-v','error','-ss',min(1,length/2),'-i',output,'-frames:v','1','-q:v','2',thumbnail)
+                    short_cover(output,thumbnail,length,title,(f/f'short-{i:02d}-cover.working.ass').relative_to(job.root))
                 credits=read_json(f/'creditos.json')
                 description='Sermon excerpt.'
                 if credits.get('title'): description=f'Excerpt from {credits["title"]}.'
                 if credits.get('preacher'): description+=f' Preacher: {credits["preacher"]}.'
                 if credits.get('source'): description+=f' Full sermon: {credits["source"]}'
-                made.append({'path':output.relative_to(job.root).as_posix(),'title':segment['title'],'duration':length,
+                made.append({'path':output.relative_to(job.root).as_posix(),'title':title,'duration':length,
                              'description':description,
                              'cover':thumbnail.relative_to(job.root).as_posix(),
                              'reframe':'central; revisão visual obrigatória','preview':str(mosaic)})
@@ -532,10 +534,8 @@ def run_stage(job,stage,data):
                     raise Pending('Créditos pendentes para publicar. Informe os dados da pregação e retome.')
                 from youtube import metadata
                 metadata(f)
-            rights=read_json(f/'direitos.local.json') if (f/'direitos.local.json').exists() else {}
-            if rights.get('approved') is not True or not str(rights.get('evidence','')).strip():
-                raise Pending('Confirme os direitos de uso da pregação e dos ativos em direitos.local.json.')
-            if read_json(f/'review.local.json')['decision']!='approved':
+            review_path=f/'review.local.json'
+            if not review_path.is_file() or read_json(review_path).get('decision')!='approved':
                 raise Pending('Publicação exige aprovação editorial.')
             python=ROOT/'.local/youtube-env/Scripts/python.exe'
             if not python.is_file():
@@ -548,6 +548,8 @@ def run_stage(job,stage,data):
             result={'status':'scheduled','published':True,'url':urls[-1],'scheduled':confirmed[1],
                     'offer_short':not ('shorts' in data['formats'])}
         save_json(f/'publication-result.local.json',result)
+        from youtube import write_metadata_bundle
+        write_metadata_bundle(f,job.root/'metadados'/data['name'])
 
 
 def stop_process(proc):
@@ -724,8 +726,10 @@ def main():
     sub=p.add_subparsers(dest='action',required=True)
     queue=sub.add_parser('enqueue'); queue.add_argument('--job',required=True); queue.add_argument('--name',required=True)
     source=queue.add_mutually_exclusive_group(required=True); source.add_argument('--url'); source.add_argument('--from-id'); source.add_argument('--file',type=Path)
-    queue.add_argument('--credits',type=Path); queue.add_argument('--rights-evidence')
+    queue.add_argument('--credits',type=Path)
+    queue.add_argument('--rights-evidence',help=argparse.SUPPRESS)
     queue.add_argument('--reuse-name'); queue.add_argument('--config',type=Path); queue.add_argument('--formats',default='long,shorts')
+    queue.add_argument('--editorial-mode',choices=('manual','codex'))
     policy=queue.add_mutually_exclusive_group(); policy.add_argument('--publish',action='store_true'); policy.add_argument('--no-publish',action='store_true')
     queue.add_argument('--dry-run',action='store_true')
     for action in ('run','resume','start','status','cancel','validate','derive-short'):
@@ -739,7 +743,9 @@ def main():
     find=sub.add_parser('asset-search'); find.add_argument('theme')
     args=p.parse_args(); root=args.root.resolve(); os.chdir(root)
     if args.action=='enqueue':
-        out=enqueue(root,args.job,args.name,args.url,args.from_id,args.reuse_name,config(args.config),tuple(args.formats.split(',')),args.publish,args.dry_run,args.file,args.credits,args.rights_evidence)
+        settings=config(args.config)
+        if args.editorial_mode: settings['editorial_mode']=args.editorial_mode
+        out=enqueue(root,args.job,args.name,args.url,args.from_id,args.reuse_name,settings,tuple(args.formats.split(',')),args.publish,args.dry_run,args.file,args.credits)
     elif args.action=='worker':
         if args.max_workers!=1: raise ValueError('Uma GPU: worker local sequencial.')
         out=[]
@@ -772,6 +778,7 @@ def main():
             try:
                 run_stage(job,args.stage,job.read()); out={'status':'done'}
             except Pending as exc: out={'status':'blocked','error':str(exc)}
+            except EditorialTimeout as exc: out={'status':'retryable_error','error':str(exc)}
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 message=str(exc)
                 transient=args.stage=='source' and bool(re.search(r'curl (?:5|6|7|18|28|35|52|55|56):',message))

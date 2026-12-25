@@ -8,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from fonte import save_json
 from pipeline import Job, config
-from resolve_edit import apply_plan, editorial_render, select_frames, prepare_score
+from resolve_edit import apply_plan, dispatch_checked, editorial_render, select_frames, prepare_score
 from etapa_ia import Pending, read_json
 
 
@@ -26,6 +26,21 @@ def example(root):
 
 
 class EditorialTimelineTests(unittest.TestCase):
+    def test_approved_export_uses_resolve_without_a_new_codex_call(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp); job=Job(root,'job'); request=root/'approved.json'
+            receipt=root/'receipt.json'
+            result={'project':'approved','timeline':'fixture','output':str(root/'final.mp4')}
+            save_json(request,dict(result,receipt=str(receipt)))
+            resolve=object()
+            with patch('resolve_worker.ensure_ready'),patch('resolve_worker.connect',return_value=resolve), \
+                 patch('resolve_worker.dispatch') as codex,patch('pipeline.editorial_budget') as budget, \
+                 patch('resolve_native.render_approved',side_effect=lambda *_: save_json(receipt,result)) as render:
+                self.assertEqual(dispatch_checked(job,{'config':config()},root,request,'render_approved'),result)
+            render.assert_called_once_with(resolve,request)
+            codex.assert_not_called()
+            budget.assert_not_called()
+
     def test_soundtrack_gain_uses_the_editor_target_and_preserves_source(self):
         with TemporaryDirectory() as temp:
             source=Path(temp)/'score.wav'; source.write_bytes(b'original')

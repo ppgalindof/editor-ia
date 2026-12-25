@@ -8,13 +8,33 @@ from textwrap import wrap
 from editor import command, probe, validate
 
 
-def opening_card(path, phrase):
+def resolve_opening_lines(phrase):
+    """Fit the spoken anchor into up to three lines on a portrait canvas."""
+    sentences=re.split(r'(?<=[.!?])\s+', ' '.join(phrase.split()))
+    return [line for sentence in sentences for line in wrap(sentence,22,break_long_words=False)][:3]
+
+
+def normalize_short_audio(source,output,lufs):
+    """Bring the voice to the editorial target without re-encoding the picture."""
+    command('ffmpeg','-nostdin','-v','error','-y','-i',source,'-map','0:v:0','-map','0:a:0',
+            '-c:v','copy','-af',f'loudnorm=I={lufs:g}:TP=-2:LRA=9','-c:a','aac',
+            '-b:a','192k','-ar','48000','-ac','2','-movflags','+faststart',output)
+
+
+def short_title(anchor, fallback):
+    first=re.split(r'(?<=[.!?])\s+', ' '.join(anchor.split()),maxsplit=1)[0]
+    return first if first.endswith('?') and 2<=len(first.split()) and len(first)<=80 else fallback
+
+
+def opening_card(path, phrase, still=False):
     """Animated mobile-safe opening phrase from the original spoken anchor."""
     clean=' '.join(phrase.split()).replace('{','').replace('}','').replace('\\','')
     lines=wrap(clean,width=28,break_long_words=False)
     if not lines or len(lines)>3:
         raise ValueError('Escolha uma frase de abertura curta para o Short.')
     text=r'\N'.join(lines)
+    dialogue=(rf'Dialogue: 0,0:00:00.00,0:00:01.00,Hook,,0,0,0,,{{\an8\pos(520,1400)}}{text}' if still
+              else rf'Dialogue: 0,0:00:00.15,0:00:03.50,Hook,,0,0,0,,{{\an8\move(520,310,520,290,0,350)\fad(200,250)}}{text}')
     path.write_text('''[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -25,7 +45,19 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Hook,Georgia,62,&H00DDEBF2,&H00FFFFFF,&H000F0F0F,&H80101010,0,0,0,0,100,100,0,0,1,3,2,8,90,130,0,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-''' + rf'Dialogue: 0,0:00:00.15,0:00:03.50,Hook,,0,0,0,,{{\an8\move(520,310,520,290,0,350)\fad(200,250)}}{text}'+'\n',encoding='utf8')
+''' + dialogue+'\n',encoding='utf8')
+
+
+def short_cover(source,output,length,title,ass):
+    """Use a clean frame after the opening card and a short, separate headline."""
+    filters=['eq=brightness=0.035']
+    if 2<=len(title.split())<=5:
+        opening_card(ass,title,still=True)
+        filters.append(f'ass={ass.as_posix()}')
+    draft=output.with_suffix('.working.jpg')
+    command('ffmpeg','-nostdin','-v','error','-y','-ss',min(3.8,length/2),'-i',source,
+            '-vf',','.join(filters),'-frames:v','1','-q:v','2',draft)
+    draft.replace(output)
 
 
 def crop_size(width, height):

@@ -4,7 +4,7 @@ Após uma edição completa, a skill `tomoteros` chama `publicar-youtube`. A met
 
 O agendamento acontece na entrega de cada nova edição. O YouTube mantém o vídeo privado até a data confirmada e o computador pode ficar desligado. A integração não percorre a pasta de exports para publicar o acervo nem cria uma tarefa diária no Windows.
 
-Depois da confirmação da programação de uma nova edição principal, o agente oferece a criação de um Short de até 60 segundos. Com o aceite, segue a [skill shorts](../skills/shorts/SKILL.md) e entrega o vídeo vertical localmente. O envio do Short é acionado por pedido explícito.
+A produção completa inclui um Short local de até 60 segundos, conforme a [skill shorts](../skills/shorts/SKILL.md). O envio do Short é acionado por pedido explícito.
 
 ## Conexão inicial no Windows
 
@@ -27,9 +27,9 @@ Guarde a pasta `.local/youtube/` em ambiente privado acessível apenas ao operad
 
 O agente usa o mesmo identificador e o mesmo nome-base da montagem. Exemplo com `tema` e `Nome-Ingles`:
 
-- `exports/Nome-Ingles.mp4` e `exports/Nome-Ingles-thumbnail.jpg` com JPEG de 1920×1080 até 2 MiB.
+- `exports/Nome-Ingles.mp4` e `thumbnails/Nome-Ingles-thumbnail.jpg` com JPEG de 1920×1080 até 2 MiB.
 - `midia/tema/creditos.json` com `preacher`, `church`, `title`, `preached` e `source`. Revise os valores em inglês e explicite uma data inferida. Use a URL pública do sermão.
-- `midia/tema/direitos.local.json` com `approved: true` e `evidence` documentando autorização de uso da gravação e dos ativos, e `review.local.json` com `decision: approved` após a revisão editorial. O publicador exige esses arquivos antes do envio real.
+- `midia/tema/review.local.json` com `decision: approved` após a revisão editorial. O publicador exige o arquivo antes do envio.
 - `midia/tema/publicacao.local.json` em UTF-8 conforme o exemplo.
 
 ```json
@@ -56,7 +56,8 @@ O comando de envio exige FFmpeg e FFprobe, valida o MP4, identifica o canal e pe
 
 ## Recuperação
 
-- **Sem autorização ou agenda incompleta** — corrija o acesso, consulte `agenda` e repita o comando para a mesma edição. Verifique permissões da conta, API ativa, cota e acesso a miniaturas personalizadas em caso de erro 403.
+- **Google recusou a renovação da autorização** — execute `autorizar` com o JSON do cliente OAuth, confirme o canal no navegador e retome o mesmo job. A transcrição, a montagem e os arquivos validados podem ser reaproveitados.
+- **Agenda incompleta** — corrija o acesso, consulte `agenda` e repita o comando para a mesma edição. Em caso de erro 403, verifique as permissões da conta, a API ativa, a cota e o acesso a miniaturas personalizadas.
 - **Processamento pendente ou erro na capa** — confira o [Studio](https://studio.youtube.com). Com o vídeo privado e o ID salvo, repita `agendar` com os mesmos arquivos. O registro por canal e SHA-256 permite continuar sem repetir o envio. Se os arquivos mudaram, confira manualmente o material no Studio.
 - **Upload interrompido sem ID** — o registro em `.local/youtube/<canal>-<sha256>.json` bloqueia outro upload. Compare o título, canal e horário no Studio. Se o vídeo existe, conclua pelo Studio. Somente após confirmar que ele não existe, arquive o registro correspondente fora dessa pasta e retome a mesma edição.
 - **Confirmação incerta** — confira a data e visibilidade no Studio antes de retomar. Um horário já confirmado é reutilizado. Alterações manuais de horário, cancelamentos confirmados e vídeos públicos interrompem a automação. O bloqueio local evita duas execuções simultâneas nesta instalação. Mudanças por outra máquina ou no Studio entre a consulta e a gravação ainda podem causar conflito.

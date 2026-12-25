@@ -308,7 +308,7 @@ def main():
             v, _, sec = probe(folder/"source.mp4")
             print(f"{sec:.1f}s {v['width']}x{v['height']} {v['avg_frame_rate']} fps")
         print("Capas recentes:", ", ".join(x.stem.removesuffix("-thumbnail") for x in sorted(
-            Path("exports").glob("*-thumbnail.jpg"), key=lambda f: -f.stat().st_mtime)[:5]))
+            Path("thumbnails").glob("*-thumbnail.jpg"), key=lambda f: -f.stat().st_mtime)[:5]))
         for item in sorted(Path("midia").glob("*/source.mp4"), key=lambda f: -f.stat().st_mtime)[:5]:
             images = sorted(p.name for p in item.parent.iterdir()
                             if p.suffix.lower() in (".png", ".jpg", ".jpeg") and ".working." not in p.name)

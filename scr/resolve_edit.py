@@ -13,7 +13,7 @@ from editor import command, preview, transcript, validate
 from etapa_ia import Pending, decide, read_json, validate_schema, SCHEMAS
 from fonte import save_json
 from jsonio import replace_file
-from resolve_native import COMPOSITION_REVISION
+from resolve_native import COMPOSITION_REVISION, PORTRAIT_COMPOSITION_REVISION
 
 
 def apply_plan(layout,plan):
@@ -129,12 +129,17 @@ def ask(job,data,phase,directory,context,images):
 
 def dispatch_checked(job,data,directory,manifest_path,action):
     from pipeline import editorial_budget
-    from resolve_worker import dispatch
+    from resolve_worker import connect, dispatch, ensure_ready
     record=read_json(manifest_path); receipt=Path(record['receipt'])
     if not receipt.exists():
-        editorial_budget(job,data['config'])
-        dispatch(directory,manifest_path,data['config'],action)
-    if not receipt.is_file(): raise Pending('O MCP não confirmou o render da timeline editorial.')
+        if action=='render_approved':
+            from resolve_native import render_approved
+            ensure_ready(directory,data['config'])
+            render_approved(connect(),manifest_path)
+        else:
+            editorial_budget(job,data['config'])
+            dispatch(directory,manifest_path,data['config'],action)
+    if not receipt.is_file(): raise Pending('O Resolve não confirmou o render da timeline editorial.')
     result=read_json(receipt)
     if any(result.get(k)!=record[k] for k in ('project','timeline','output')):
         raise Pending('O recibo MCP não corresponde à timeline editorial.')
@@ -153,11 +158,12 @@ def editorial_render(job,data,layout,directory,prefix=''):
     context,images=plan_evidence(layout,plan_dir)
     plan=ask(job,data,'timeline',plan_dir,context,images)
     max_revisions=data['config'].get('max_auto_revisions',1)
+    composition_revision=PORTRAIT_COMPOSITION_REVISION if layout.get('vertical') else COMPOSITION_REVISION
     for version in range(max_revisions+1):
         draft=apply_plan(layout,plan)
         # A native composition fix must not reuse a video or decision made
         # against the older implementation. The editorial plan stays reusable.
-        stem=f'{prefix}preview-{COMPOSITION_REVISION}-{version+1:02d}'
+        stem=f'{prefix}preview-{composition_revision}-{version+1:02d}'
         path=directory/f'{stem}.manifest.json'; state=directory/f'{stem}.assembly.json'
         receipt=directory/f'{stem}.receipt.json'; output=directory/f'{stem}.mp4'
         if not path.exists() or (not state.exists() and not receipt.exists()):
@@ -178,19 +184,23 @@ def editorial_render(job,data,layout,directory,prefix=''):
         record=dispatch_checked(job,data,directory,path,'preview')
         # A completed file alone is not sufficient while Resolve may still be writing it.
         report=directory/f'{stem}.validated.json'
+        review_output=output.with_suffix('.audio.working.mp4') if layout.get('vertical') else output
         if not report.exists():
             wait_render(job,record,directory/f'{stem}.progress.json')
+            if layout.get('vertical'):
+                from shorts import normalize_short_audio
+                normalize_short_audio(output,review_output,plan['voice_lufs'])
             fps=Fraction(30) if draft['rate']=='30' else Fraction(30000,1001)
             expected={'cuts':draft['cuts'],'fps':str(fps),'width':draft['render_width'],'height':draft['render_height']}
-            result=validate(output,expected,aspect=(9,16) if layout.get('vertical') else (16,9))
-            with output.open('rb') as stream: result['sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
+            result=validate(review_output,expected,aspect=(9,16) if layout.get('vertical') else (16,9))
+            with review_output.open('rb') as stream: result['sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
             save_json(report,result)
         else:
-            with output.open('rb') as stream: checksum=hashlib.file_digest(stream,'sha256').hexdigest()
+            with review_output.open('rb') as stream: checksum=hashlib.file_digest(stream,'sha256').hexdigest()
             if read_json(report).get('sha256')!=checksum:
                 raise Pending('A prévia validada mudou; preserve a edição e revise o job.')
-        review_dir=job.phase(prefix+f'timeline-review-{COMPOSITION_REVISION}-{version+1:02d}'); review_dir.mkdir(parents=True,exist_ok=True)
-        previews,frames=mosaics(output,select_frames(layout),review_dir,'frame')
+        review_dir=job.phase(prefix+f'timeline-review-{composition_revision}-{version+1:02d}'); review_dir.mkdir(parents=True,exist_ok=True)
+        previews,frames=mosaics(review_output,select_frames(layout),review_dir,'frame')
         decision=ask(job,data,'timeline_review',review_dir,{'timeline':context,'plan':plan,'technical':read_json(report),'samples':frames},previews)
         if decision['decision']=='approved':
             if decision['plan']!=plan: raise Pending('A aprovação deve confirmar exatamente o plano mostrado na prévia.')
@@ -198,7 +208,7 @@ def editorial_render(job,data,layout,directory,prefix=''):
             if draft.get('score_normalized'):
                 final.update(score=draft['score'],score_normalized=True)
             final_path=directory/f'{prefix}approved.manifest.json'; save_json(final_path,final)
-            save_json(directory/f'{prefix}timeline-approved.local.json',{'preview':str(output),'project':draft['project'],'plan':plan,'review':decision})
+            save_json(directory/f'{prefix}timeline-approved.local.json',{'preview':str(review_output),'project':draft['project'],'plan':plan,'review':decision})
             dispatch_checked(job,data,directory,final_path,'render_approved')
             return
         if decision['decision']=='targeted_revision' and not prefix:

@@ -6,7 +6,18 @@ O worker valida a duração da seleção, as âncoras e a disposição dos cart�
 
 ## Iniciar pelo executável
 
-Abra `EditorIA.exe` na raiz do repositório, selecione o MP4 ou cole o link oficial da pregação no SermonAudio e clique em **Iniciar produção**. O Python obtém o vídeo por link quando disponível. Um vídeo local inicia a edição com os créditos em branco. Se o agendamento estiver habilitado, o aplicativo pede título original, pregador, igreja, data e link da fonte ao chegar à publicação. Os créditos também podem ser fornecidos antes, como JSON opcional nas opções avançadas. A opção de publicar depende dos direitos de uso documentados e da decisão editorial aprovada. O padrão de programação do vídeo principal continua às 18h de Brasília na primeira data livre.
+Abra `EditorIA.exe` na raiz do repositório, selecione o MP4 ou cole o link oficial da pregação no SermonAudio e clique em **Iniciar produção**. O Python obtém o vídeo por link quando disponível. Um vídeo local inicia a edição com os créditos em branco. Se o agendamento estiver habilitado, o aplicativo pede título original, pregador, igreja, data e link da fonte ao chegar à publicação. Os créditos também podem ser fornecidos antes, como JSON opcional nas opções avançadas. A opção de publicar depende da decisão editorial aprovada. O padrão de programação do vídeo principal continua às 18h de Brasília na primeira data livre.
+
+Para iniciar a edição local de um arquivo pelo executável sem abrir a interface, execute na raiz:
+
+```powershell
+& .\EditorIA.exe --start-file 'target\pregacao.mp4' --name 'Example-Sermon' --report '.local\inicio.json' | Out-Null
+Get-Content -Encoding utf8 '.local\inicio.json'
+```
+
+O diretório do relatório deve existir. O relatório informa o ID do job, o PID e o log do worker ou o erro de inicialização. O Python executa a edição principal e o Short em segundo plano, usa a configuração local e aciona o Codex nas decisões editoriais. Para agendar o vídeo principal no canal vinculado, acrescente `--publish --credits caminho\creditos.json`. Consulte o job com `./scr/pipeline.ps1 status --job <id>`.
+
+Quando o Resolve Studio está fechado, o worker o inicia com `-nogui` e aguarda a API de scripting local. A montagem cria o projeto e importa a gravação automaticamente. No painel, a conversão da fonte pelo FFmpeg aparece antes da montagem e do render. Depois da aprovação editorial, o Python inicia a exportação pela API local do Resolve a partir da mesma timeline, dispensando outra chamada ao Codex.
 
 O executável abre a fila sem exigir terminal. Mostra a etapa atual e o erro ou decisão pendente. Use **Retomar job** após resolver a pendência, **Cancelar** para interromper o processo próprio, **Abrir pendências** para os contratos de decisão e **Abrir mídia** para os insumos. O executável deve permanecer na raiz do projeto, pois aciona os scripts e o ambiente Python local. Se a janela for fechada durante a execução, o worker local pode continuar e o estado fica disponível na próxima abertura.
 
@@ -62,7 +73,7 @@ Na raiz, use o mesmo ambiente Python do editor. O arquivo `.local/pipeline-confi
 ./scr/pipeline.ps1 run --job exemplo --dry-run
 ```
 
-`--publish` habilita a etapa do YouTube para um job novo autorizado. Antes de publicar, complete `midia/<job>/creditos.json` com os dados oficiais e confirme `direitos.local.json` com `approved: true` e evidência verificável dos direitos e `review.local.json` com `decision: approved`. A atualização tardia dos créditos de um vídeo local permite retomar a publicação sem repetir a transcrição ou renderização. O publicador valida pacote, preserva upload privado, capa, agenda e reconciliação já existentes. O campo de evidência do executável registra a comprovação fornecida pelo operador. Não utilize jobs de teste ou reuso de uma edição anterior para publicação.
+`--publish` habilita a etapa do YouTube para um job novo autorizado. O publicador usa os créditos oficiais em `midia/<job>/creditos.json` e exige `review.local.json` com `decision: approved`. A atualização tardia dos créditos de um vídeo local permite retomar a publicação sem repetir a transcrição ou renderização. O publicador valida o pacote e reconcilia uploads privados, capas e horários já registrados. Não utilize jobs de teste ou reuso de uma edição anterior para publicação.
 
 O estado em `.local/pipeline/jobs/<id>/state.json` é atualizado atomicamente. No Windows, um leitor ou antivírus pode bloquear temporariamente a substituição; a versão 0.6.1 repete essa operação com uma pequena espera. Se o bloqueio persistir, os arquivos `state.json` e `state.working.json` preservam os checkpoints anterior e candidato. Um lock do worker protege as operações da GPU e o publicador mantém seu lock próprio. Cada etapa persiste hashes de artefatos, versão de código, tempo, tentativas e erros. Um cancelamento preserva checkpoints e encerra a árvore de subprocessos própria. `resume` reutiliza os resultados íntegros. Se um plano já renderizado mudar, use novo ID/nome para preservar o MP4 anterior. O cache de capítulos do renderizador continua válido quando suas entradas e configuração coincidem. O worker em lote percorre jobs na fila ou em retomada, sem invocar o modelo para status.
 

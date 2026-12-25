@@ -10,7 +10,7 @@ from ambiente import executable
 SCHEMAS=Path(__file__).resolve().parents[1]/'config/schemas'
 PROMPTS={
     'selection': 'Select an English sermon excerpt of 5–10 minutes, or shorter if the available source warrants it. Never exceed 600 seconds including cut handles. Preserve theology and context. Return ordered segments using exact spoken anchors and block IDs, plus at least one self-contained Short candidate of 20–59 seconds fully inside one selected segment. Themes are simple search terms for licensed art. If a previous decision and validation error are provided, repair that exact issue before returning.',
-    'direction': 'Design visual scenes using the selected speech and only the candidate IDs supplied. Use illustrated quote cards (imagem) with literal spoken clauses, short highlights, or verso/rodape/destaque. Supply anchors from the segment for synchronization. Keep consecutive cards distinct. Use an empty asset_id only for non-illustrated cards. For the thumbnail prefer a clear, expressive real frame from thumbnail_frames with the pregador template. Use artwork only if relevant and the source frames are unsuitable; avoid repeating recently used artwork, composition and headlines. Choose a faithful 2–5-word headline. Source-frame IDs are for the thumbnail only. If a previous decision and validation error are provided, correct the exact failure.',
+    'direction': 'Design visual scenes using the selected speech and only the candidate IDs supplied. Use illustrated quote cards (imagem) with literal spoken clauses, short highlights, or verso/rodape/destaque. Supply anchors from the segment for synchronization. Keep consecutive cards distinct. Use an empty asset_id only for non-illustrated cards. For the one thumbnail, always use the historico template inspired by King of the Jews: dark left panel, serif ivory and gold headline, expressive image on the right. Choose a distinct relevant licensed artwork or a clear source frame; avoid repeating recently used imagery and headlines. Choose a faithful 2–5-word headline. Source-frame IDs are for the thumbnail only. If a previous decision and validation error are provided, correct the exact failure.',
     'metadata': 'Write faithful English YouTube title, description, hashtags and tags. Preserve the verified credits and include required artwork attributions based on the provided evidence. A real source frame is covered by the sermon credits, not a separate artwork license. Classify child-directed and synthetic content from evidence. The publishing script adds sermon credits. Blank credits are unknown; never infer or invent a preacher, church, original title, date or source.',
     'review': 'Evaluate the selected speech, technical QA, visual montage and thumbnail. Return approved only if evidence supports editorial quality; otherwise use targeted_revision or human_review with concrete issues and limitations. Never claim to have heard audio when only technical evidence/transcript is provided.'
 }
@@ -123,9 +123,13 @@ def decide(directory, phase, context, config, images=(), root=None):
             try:
                 run=subprocess.run(args,input=prompt,stdout=output,stderr=subprocess.PIPE,text=True,encoding='utf8',
                                    timeout=config['editorial_timeout_seconds'],check=False,cwd=directory)
+            except subprocess.TimeoutExpired as exc:
+                raise EditorialTimeout(f'Codex excedeu o tempo limite da decisão editorial {phase}.') from exc
             finally:
                 save_json(directory/f'{phase}-{attempt:02d}.metrics.json',usage_from_events(events))
         if run.returncode or not working.exists():
+            if 'not logged in' in run.stderr.casefold():
+                raise Pending('Codex CLI sem autenticação. Execute codex login no ambiente que roda o Editor IA e retome.')
             raise Pending('Codex CLI não concluiu a decisão; consulte o evento local ou forneça JSON manual.')
         with events.open(encoding='utf8') as stream:
             for line in stream:
@@ -145,3 +149,7 @@ def decide(directory, phase, context, config, images=(), root=None):
 
 class Pending(ValueError):
     """An editorial or authorization decision is required before continuing."""
+
+
+class EditorialTimeout(RuntimeError):
+    """The Codex CLI may succeed when the worker retries the stage."""

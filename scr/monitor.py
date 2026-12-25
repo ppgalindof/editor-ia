@@ -127,6 +127,11 @@ def snapshot(control,state,short_started=None,media=None):
     elif running:
         activity=f'Python local — {activities.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'
         if active_stage in ('render','shorts'):
+            if media is not None and active_stage=='render' and state.get('config',{}).get('render_backend')=='resolve_mcp':
+                try:
+                    if any(path.stat().st_mtime>=active_start for path in media.glob('source-resolve-*.working.mp4')):
+                        activity='Python local — Adaptando a gravação para o DaVinci Resolve com FFmpeg'
+                except OSError: pass
             directory=control/('resolve' if active_stage=='render' else 'shorts')
             startup=directory/'startup.local.json'
             try:

@@ -31,7 +31,7 @@ def connect():
         resolve=dvr.scriptapp('Resolve')
     except (ImportError,OSError) as exc:
         raise Pending('API local do DaVinci Resolve indisponível.') from exc
-    if not resolve: raise Pending('Abra o DaVinci Resolve Studio e um projeto para permitir a conexão MCP local.')
+    if not resolve: raise Pending('A API local do DaVinci Resolve Studio ainda não está acessível.')
     return resolve
 
 
@@ -51,7 +51,7 @@ def launch_local():
     for key in ('PYTHONPATH','PYTHONHOME','PYTHONIOENCODING'):
         env.pop(key,None)
     flags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if os.name=='nt' else 0
-    subprocess.Popen([str(program)],cwd=INSTALL,env=env,stdin=subprocess.DEVNULL,
+    subprocess.Popen([str(program),'-nogui'],cwd=INSTALL,env=env,stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=flags)
 
 
@@ -300,7 +300,7 @@ def build(job,data):
 
 
 def build_short(job,data,name,segment,phrase,output):
-    from shorts import validate_short
+    from shorts import normalize_short_audio, resolve_opening_lines, validate_short
     original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
     source,video,_=resolve_source(job.folder,original); fps=Fraction(video['avg_frame_rate'])
     start,end=round(segment['start']*fps),round(segment['end']*fps); count=end-start
@@ -311,7 +311,8 @@ def build_short(job,data,name,segment,phrase,output):
         from pipeline import editorial_budget
         editorial_budget(job,data['config'])
         # Render the opening card and portrait crop in Fusion, from the same source.
-        card={'start':0,'end':min(count,round(3*fps)),'label':'','rows':[{'frame':0,'text':phrase}],'size':52,'style':'destaque'}
+        rows=[{'frame':0,'text':line} for line in resolve_opening_lines(phrase)]
+        card={'start':0,'end':min(count,round(3*fps)),'label':'','rows':rows,'size':52,'style':'destaque'}
         cut={'title':segment['title'],'in_frame':start,'out_frame':end,'frames':count,'timeline_frame':0,
              'cards':[card],'plates':[],'vertical':True,'source_size':[video['width'],video['height']]}
         media=job.folder/'render'; media.mkdir(exist_ok=True)
@@ -328,4 +329,10 @@ def build_short(job,data,name,segment,phrase,output):
     record=read_json(receipt)
     if Path(record['output']).resolve()!=temporary.resolve(): raise Pending('Destino do Short divergente.')
     wait_render(job,record,directory/f'{name}.progress.json')
-    validate_short(temporary); temporary.replace(output)
+    output_audio=output.with_suffix('.audio.working.mp4')
+    voice=-16
+    if data['config'].get('resolve_editorial'):
+        approved=directory/f'short-{name.rsplit("-",1)[-1]}-timeline-approved.local.json'
+        voice=read_json(approved)['plan']['voice_lufs']
+    normalize_short_audio(temporary,output_audio,voice)
+    validate_short(output_audio); output_audio.replace(output)

@@ -80,6 +80,7 @@ def account(api):
 
 
 def connect(client=None):
+    from google.auth.exceptions import RefreshError
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import Request
     from google_auth_oauthlib.flow import InstalledAppFlow
@@ -104,7 +105,13 @@ def connect(client=None):
         saved = read(path)
         creds = Credentials.from_authorized_user_info(saved["credentials"], [SCOPE])
         if not creds.valid:
-            creds.refresh(Request())
+            try:
+                creds.refresh(Request())
+            except RefreshError as exc:
+                response = next((item for item in exc.args if isinstance(item, dict)), {})
+                if response.get("error") == "invalid_grant":
+                    raise ValueError("O Google recusou a renovação da autorização do canal. Vincule a conta novamente com o comando autorizar.") from exc
+                raise
     api = build("youtube", "v3", credentials=creds, cache_discovery=False)
     channel, name, playlist = account(api)
     print(f"Canal: {name} ({channel})")
@@ -190,14 +197,42 @@ def metadata(folder, *, require_credits=True):
                        "containsSyntheticMedia": data["sintetico"]}}
 
 
+def write_metadata_files(destination,result):
+    destination.mkdir(parents=True,exist_ok=True)
+    save(destination/"metadados.json",result)
+    for name,text in (("titulo",result["titulo"]),("descricao",result["descricao"]),
+                      ("tags",", ".join(result["tags"])),("hashtags",result.get("hashtags",""))):
+        path=destination/f"{name}.txt"
+        temporary=path.with_suffix(".working.txt")
+        temporary.write_text(text+"\n",encoding="utf8")
+        temporary.replace(path)
+
+
+def write_metadata_bundle(folder, destination, *, require_credits=False):
+    """Save the complete metadata and copy-ready text for the video."""
+    body=metadata(folder,require_credits=require_credits)
+    source=read(folder/"publicacao.local.json")
+    snippet=body["snippet"]
+    result={"titulo":snippet["title"],"descricao":snippet["description"],"tags":snippet["tags"],
+            "hashtags":source["hashtags"],"creditos":read(folder/"creditos.json"),
+            "infantil":source["infantil"],"sintetico":source["sintetico"]}
+    publication=folder/"publication-result.local.json"
+    if publication.is_file():
+        result["publicacao"]=read(publication)
+    write_metadata_files(destination,result)
+    return body
+
+
 def package(key, name):
     from PIL import Image
     if not all(re.fullmatch(r"[A-Za-z0-9_-]+", x) for x in (key, name)):
         raise ValueError("Use apenas letras ASCII, números, hífen e sublinhado.")
     folder = ROOT / "midia" / key
     movie = ROOT / "exports" / f"{name}.mp4"
-    cover = movie.with_name(f"{name}-thumbnail.jpg")
-    body = metadata(folder)
+    cover = ROOT / "thumbnails" / f"{name}-thumbnail.jpg"
+    if not cover.is_file():
+        cover = movie.with_name(f"{name}-thumbnail.jpg")  # compatibility for unmigrated local packages
+    body = write_metadata_bundle(folder,ROOT/"metadados"/name,require_credits=True)
     if cover.stat().st_size > 2 * 1024 * 1024:
         raise ValueError("Capa acima de 2 MiB.")
     with Image.open(cover) as img:
@@ -210,11 +245,8 @@ def package(key, name):
 
 
 def publication_approval(folder):
-    rights=read(folder/'direitos.local.json')
-    review=read(folder/'review.local.json')
-    if rights.get('approved') is not True or not str(rights.get('evidence','')).strip():
-        raise ValueError('Confirme a autorização de uso da pregação e dos ativos em direitos.local.json.')
-    if review.get('decision')!='approved':
+    review_path=folder/'review.local.json'
+    if not review_path.is_file() or read(review_path).get('decision')!='approved':
         raise ValueError('A edição requer revisão editorial aprovada.')
 
 

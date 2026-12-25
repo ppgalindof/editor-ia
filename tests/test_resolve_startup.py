@@ -7,10 +7,41 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from etapa_ia import Pending, read_json
-from resolve_worker import ensure_ready, dispatch, letterbox_crop, resolve_source
+from jsonio import save_json
+from resolve_worker import build_short, ensure_ready, dispatch, launch_local, letterbox_crop, resolve_source
+from shorts import resolve_opening_lines, short_title
 
 
 class ResolveStartupTests(unittest.TestCase):
+    def test_cold_start_requests_resolve_without_the_project_manager_window(self):
+        with TemporaryDirectory() as temp:
+            directory=Path(temp); executable=directory/'Resolve.exe'; executable.touch()
+            with patch('resolve_worker.INSTALL',directory),patch('resolve_worker.subprocess.Popen') as popen:
+                launch_local()
+            self.assertEqual(popen.call_args.args[0],[str(executable),'-nogui'])
+
+    def test_short_opening_wraps_spoken_sentences_for_portrait(self):
+        anchor='Who is the father? Easy, right? God in Christ.'
+        self.assertEqual(resolve_opening_lines(anchor),
+                         ['Who is the father?','Easy, right?','God in Christ.'])
+        self.assertEqual(short_title(anchor,'The Father’s Joy'),'Who is the father?')
+        self.assertEqual(short_title('And we see here','The Father’s Joy'),'The Father’s Joy')
+
+    def test_resumed_short_uses_the_approved_audio_target(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp); directory=root/'shorts'; directory.mkdir()
+            job=Mock(folder=root,root=root); job.phase.return_value=directory
+            name='Sermon-Short-01'; output=root/f'{name}.mp4'
+            raw=output.with_suffix('.working.mp4'); raw.touch()
+            save_json(directory/f'{name}.receipt.json',{'output':str(raw)})
+            save_json(directory/'short-01-timeline-approved.local.json',{'plan':{'voice_lufs':-15}})
+            with patch('resolve_worker.resolve_source',return_value=(root/'source.mp4',{'avg_frame_rate':'30/1'},60)), \
+                 patch('resolve_worker.wait_render'),patch('shorts.validate_short'), \
+                 patch('shorts.normalize_short_audio',side_effect=lambda source,target,lufs: target.touch()) as mix:
+                build_short(job,{'config':{'resolve_editorial':True}},name,{'start':0,'end':49},'Faith',output)
+            mix.assert_called_once_with(raw,output.with_suffix('.audio.working.mp4'),-15)
+            self.assertTrue(output.is_file())
+
     def test_embedded_landscape_bars_are_detected_across_samples(self):
         video={'width':720,'height':480,'sample_aspect_ratio':'1:1'}
         crop=Mock(returncode=0,stderr='crop=720:404:0:38')

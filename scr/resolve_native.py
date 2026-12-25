@@ -4,7 +4,8 @@ from pathlib import Path
 import math
 
 
-COMPOSITION_REVISION='r2'
+COMPOSITION_REVISION='r3'
+PORTRAIT_COMPOSITION_REVISION='r3'
 
 
 def save(path,data):
@@ -71,6 +72,12 @@ def card(comp,base,entry,width,height,origin,limit,text_right=1.0):
     start=max(0,entry['start']-origin); end=min(limit,entry['end']-origin)
     if end<=start: return base
     style=entry['style']; edit=entry.get('edit'); size=edit['size'] if edit else entry['size']
+    portrait=width<height
+    font_size=round(size*1.45) if portrait else size
+    # Text+ renders a narrower glyph in the portrait composition than the
+    # landscape sizing estimate. Fit the actual portrait column at that scale.
+    glyph_width=.24 if portrait else .58
+    line_step=min(62,font_size*.55) if portrait else size*1.22
     x,y={'imagem':(110,330),'rodape':(112,855),'destaque':(205,480),'verso':(135,445)}[style]
     space=(650 if style=='imagem' else 1450)*min(1,(width/height)/(16/9))
     if edit:
@@ -81,14 +88,26 @@ def card(comp,base,entry,width,height,origin,limit,text_right=1.0):
         max_space=(right-left)*ref_width
         space=min(space,max_space)
         longest=max((len(row['text'].lstrip('*')) for row in entry['rows']),default=1)
-        half=min(space,max(longest*size*.58,len(entry['label'])*38*.58))/(2*ref_width)
+        half=min(space,max(longest*font_size*glyph_width,len(entry['label'])*38*.58))/(2*ref_width)
         center=min(right-half,max(left+half,edit['x']))
         x,y=center*1920,edit['y']*1080
+    if portrait:
+        y=min(y,864-(len(entry['rows'])-1)*line_step)
     rise,fall=(edit['fade_in'],edit['fade_out']) if edit else (7,7)
     dark=(.055,.05,.045); ivory=(.95,.90,.82); gold=(.85,.67,.39)
     if style!='imagem':
-        shade=solid(comp,width,height,dark,edit['shade'] if edit else (.84 if style=='rodape' else .66))
+        alpha=edit['shade'] if edit else (.84 if style=='rodape' else .66)
+        long_label=not portrait and style=='destaque' and entry['label'] and end-start>=600
+        shade=solid(comp,width,height,dark,max(.82,alpha) if long_label else alpha)
         if style=='rodape': shade.EffectMask=mask_rectangle(comp,(.5,.2),1.1,.4,.025)
+        if long_label:
+            longest=max((len(row['text'].lstrip('*')) for row in entry['rows']),default=0)
+            span=max(min(space,longest*font_size*glyph_width),len(entry['label'])*38*.58)
+            left=x-(span/2 if edit else 0)-70
+            top=y-158
+            panel_height=215+max(0,len(entry['rows'])-1)*line_step
+            shade.EffectMask=mask_rectangle(comp,((left+(span+140)/2)/1920,1-(top+panel_height/2)/1080),
+                                            (span+140)/1920,panel_height/1080,.02)
         layer=merge(comp,base,shade); opacity(comp,layer,start,end,limit,rise,fall); base=layer
     if entry['label']:
         label=text_node(comp,width,height,entry['label'],x/1920,1-(y-125)/1080,38,gold,reference=True,centered=bool(edit))
@@ -102,8 +121,8 @@ def card(comp,base,entry,width,height,origin,limit,text_right=1.0):
         highlight=row['text'].startswith('*')
         line_text=row['text'].lstrip('*')
         if not edit: space=min(space,max(1,1824-x))
-        fit=min(size,max(18,round(space/max(1,len(line_text))/.58)))
-        word=text_node(comp,width,height,line_text,x/1920,1-(y+index*size*1.22)/1080,fit,gold if highlight else ivory,highlight,centered=bool(edit))
+        fit=min(font_size,max(18,round(space/max(1,len(line_text))/glyph_width)))
+        word=text_node(comp,width,height,line_text,x/1920,1-(y+index*line_step)/1080,fit,gold if highlight else ivory,highlight,centered=bool(edit))
         layer=merge(comp,base,word); opacity(comp,layer,at,end,limit,rise,fall); base=layer
     return base
 
@@ -181,11 +200,12 @@ def prepare_project(resolve,data):
     project=pm.GetCurrentProject()
     if project and project.IsRenderingInProgress(): raise RuntimeError('O Resolve já está renderizando outro projeto.')
     # A fresh named project prevents editing unrelated timelines, even on retry.
-    if not resolve.GetCurrentPage():
+    project=pm.CreateProject(data['project'])
+    if not project and not resolve.GetCurrentPage():
         owned=[name for name in pm.GetProjectListInCurrentFolder() if name.startswith('Tomoteros-')]
-        if owned: pm.LoadProject(owned[-1])
-        if not resolve.GetCurrentPage(): raise RuntimeError('Abra um projeto no Resolve para liberar a API de edição.')
-    project=check(pm.CreateProject(data['project']),f'Projeto {data["project"]} já existe ou não pôde ser criado. Preserve-o e use uma nova tentativa.')
+        if owned and pm.LoadProject(owned[-1]):
+            project=pm.CreateProject(data['project'])
+    project=check(project,f'Projeto {data["project"]} já existe ou não pôde ser criado. Preserve-o e use uma nova tentativa.')
     settings={'timelineFrameRate':data['rate'],'timelinePlaybackFrameRate':data['rate'],
               'timelineResolutionWidth':str(data['width']),'timelineResolutionHeight':str(data['height']),
               'colorScienceMode':'davinciYRGB','colorSpaceTimeline':'Rec.709 (Scene)','colorSpaceOutput':'Rec.709 (Scene)'}

@@ -179,14 +179,19 @@ class PipelineTests(unittest.TestCase):
         enqueue(self.root,'job','Job',from_id='old',publish=True)
         job=Job(self.root,'job'); job.folder.mkdir(parents=True)
         with patch('pipeline.command') as call:
-            with self.assertRaisesRegex(ValueError,'direitos'):
+            with self.assertRaisesRegex(ValueError,'aprovação editorial'):
                 run_stage(job,'publish',job.read())
             call.assert_not_called()
-        save_json(job.folder/'direitos.local.json',{'approved':True,'evidence':'fixture authorization'})
         save_json(job.folder/'review.local.json',{'decision':'approved'})
+        save_json(job.folder/'publicacao.local.json',dict(titulo='Faith',descricao='Fixture',hashtags='#Faith',
+                                                           tags=['faith'],infantil=False,sintetico=False))
+        save_json(job.folder/'creditos.json',dict(title='Faith',preacher='Speaker',church='Church',
+                                                  preached='2026-12-22',source='https://example.org/sermon'))
         with patch('pipeline.command',return_value='https://youtu.be/test\nAgendamento confirmado: 22/12/2026 18:00 (Brasília)') as call:
             run_stage(job,'publish',job.read())
             self.assertTrue(read_json(job.folder/'publication-result.local.json')['published'])
+            bundle=read_json(self.root/'metadados'/'Job'/'metadados.json')
+            self.assertEqual(bundle['publicacao']['url'],'https://youtu.be/test')
             call.assert_called_once()
         job.cancel.touch()
         with self.assertRaisesRegex(ValueError,'cancelado'):
@@ -312,7 +317,12 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(len(read_json(job.folder/'shorts-result.local.json')),1)
             movie=Path('exports/Structured.mp4'); prior=movie.stat().st_mtime_ns
             shutil.copy('credits.json',job.folder/'creditos.json')
-            resumed=run(job,resume=True)
-            self.assertEqual(resumed['next'],'publish',resumed)
-            self.assertIn('direitos',resumed['stages']['publish']['error'])
+            def publish_only(job,stage,timeout,attempt):
+                self.assertEqual(stage,'publish')
+                run_stage(job,stage,job.read())
+                return {'status':'done'}
+            with patch('pipeline.child',side_effect=publish_only),patch('pipeline.command',return_value=
+                    'https://youtu.be/test\nAgendamento confirmado: 22/12/2026 18:00 (Brasília)'):
+                resumed=run(job,resume=True)
+            self.assertEqual(resumed['status'],'scheduled',resumed)
             self.assertEqual(movie.stat().st_mtime_ns,prior)

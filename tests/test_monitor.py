@@ -80,5 +80,15 @@ class MonitorTests(unittest.TestCase):
             self.assertIn('Renderizando no DaVinci Resolve (22%',activity)
             self.assertIn('0 chamada(s)',summary)
 
+    def test_resolve_source_conversion_is_distinguished_from_render(self):
+        with TemporaryDirectory() as tmp:
+            control=Path(tmp); media=control/'media'; media.mkdir()
+            started=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()
+            state={'status':'running','config':{'render_backend':'resolve_mcp'},
+                   'stages':{'render':{'status':'running','started_at':started}}}
+            (media/'source-resolve-v2-fixture.working.mp4').touch()
+            _,activity,_=snapshot(control,state,media=media)
+            self.assertIn('Adaptando a gravação',activity)
+
 
 if __name__=='__main__': unittest.main()

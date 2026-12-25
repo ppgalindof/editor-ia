@@ -1,4 +1,5 @@
 """Windows desktop launcher for the local Python production worker."""
+import argparse
 from datetime import datetime
 import json
 import os
@@ -32,6 +33,46 @@ def command(*args):
     return subprocess.run([python,'-B',str(script),*map(str,args)],cwd=ROOT,env=env,
                           capture_output=True,text=True,encoding='utf8',errors='replace',
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+
+
+def production_request(source_flag, source, base, name='', publish=False):
+    date=datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    identifier=f'job-{base}-{date}'
+    args=['enqueue','--job',identifier,'--name',slug(name) if name else f'{base}-{date}',
+          source_flag,source,'--formats','long,shorts','--publish' if publish else '--no-publish']
+    cfg=ROOT/'.local/pipeline-config.json'
+    if cfg.is_file(): args.extend(['--config',cfg])
+    return identifier,args
+
+
+def start_file(argv):
+    parser=argparse.ArgumentParser(prog='EditorIA.exe --start-file')
+    parser.add_argument('file',type=Path)
+    parser.add_argument('--name',default='')
+    parser.add_argument('--publish',action='store_true')
+    parser.add_argument('--credits',type=Path)
+    parser.add_argument('--report',type=Path,required=True)
+    args=parser.parse_args(argv)
+    report=args.report.resolve()
+    identifier=None
+    try:
+        source=args.file.resolve(strict=True)
+        if not source.is_file():
+            raise ValueError('Selecione um arquivo de vídeo.')
+        name=args.name.strip()
+        identifier,request=production_request('--file',source,slug(name or source.stem),name,args.publish)
+        request.extend(['--editorial-mode','codex'])
+        if args.credits: request.extend(['--credits',args.credits.resolve(strict=True)])
+        for action in (request,['start','--job',identifier]):
+            result=command(*action)
+            if result.returncode:
+                raise RuntimeError(result.stderr.strip() or result.stdout.strip() or 'Falha no worker local.')
+        outcome=json.loads(result.stdout)
+    except (OSError,ValueError,RuntimeError) as exc:
+        save_json(report,{'id':identifier,'status':'error','error':str(exc)})
+        return 1
+    save_json(report,outcome)
+    return 0
 
 
 class CreditsDialog(simpledialog.Dialog):
@@ -69,19 +110,19 @@ class Launcher:
         frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True); frame.columnconfigure(1,weight=1)
         ttk.Label(frame,text='Produção Tomoteros',font=('Segoe UI',21,'bold')).grid(row=0,column=0,columnspan=3,sticky='w')
         ttk.Label(frame,text='Selecione um vídeo local ou cole o link da pregação no SermonAudio.').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,18))
-        self.source=tk.StringVar(); self.name=tk.StringVar(); self.credits=tk.StringVar(); self.rights=tk.StringVar(); self.publish=tk.BooleanVar(value=True); self.job=tk.StringVar()
+        self.source=tk.StringVar(); self.name=tk.StringVar(); self.credits=tk.StringVar(); self.publish=tk.BooleanVar(value=True); self.job=tk.StringVar()
         ttk.Label(frame,text='Vídeo ou link').grid(row=2,column=0,sticky='w',pady=5)
         entry=ttk.Entry(frame,textvariable=self.source); entry.grid(row=2,column=1,sticky='ew',padx=(12,0),pady=5); entry.focus_set()
         ttk.Button(frame,text='Selecionar vídeo…',command=lambda:self.browse(self.source,[('Vídeo','*.mp4 *.mov *.mkv *.webm *.avi'),('Todos','*.*')])).grid(row=2,column=2,padx=(8,0))
         self.advanced=tk.BooleanVar(value=False)
         ttk.Checkbutton(frame,text='Opções avançadas / vídeo local',variable=self.advanced,command=self.toggle_details).grid(row=3,column=0,columnspan=3,sticky='w',pady=5)
         self.details=ttk.Frame(frame); self.details.grid(row=4,column=0,columnspan=3,sticky='ew'); self.details.columnconfigure(1,weight=1)
-        for row,label,var in [(0,'Nome da edição (opcional)',self.name),(1,'Créditos JSON (opcional)',self.credits),(2,'Evidência dos direitos',self.rights)]:
+        for row,label,var in [(0,'Nome da edição (opcional)',self.name),(1,'Créditos JSON (opcional)',self.credits)]:
             ttk.Label(self.details,text=label).grid(row=row,column=0,sticky='w',pady=5)
             ttk.Entry(self.details,textvariable=var).grid(row=row,column=1,columnspan=2 if row!=1 else 1,sticky='ew',padx=(12,0),pady=5)
         ttk.Button(self.details,text='Procurar…',command=lambda:self.browse(self.credits,[('JSON','*.json'),('Todos','*.*')])).grid(row=1,column=2,padx=(8,0))
         self.details.grid_remove()
-        ttk.Checkbutton(frame,text='Agendar no YouTube após revisão e confirmação dos direitos',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
+        ttk.Checkbutton(frame,text='Agendar no YouTube após a revisão editorial',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
         controls=ttk.Frame(frame); controls.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(6,12))
         self.start_btn=ttk.Button(controls,text='Iniciar produção',command=self.start); self.start_btn.pack(side='left',padx=(0,8))
         self.resume_btn=ttk.Button(controls,text='Retomar job',command=self.resume); self.resume_btn.pack(side='left',padx=(0,8))
@@ -170,13 +211,8 @@ class Launcher:
             path=Path(raw)
             if not path.is_file(): return messagebox.showwarning('Fonte','Arquivo não encontrado.')
             source_flag='--file'; base=slug(path.stem); source=str(path.resolve())
-        date=datetime.now().strftime('%Y%m%d-%H%M%S')
-        identifier=f'job-{base}-{date}'; name=slug(self.name.get()) if self.name.get().strip() else f'{base}-{date}'
-        args=['enqueue','--job',identifier,'--name',name,source_flag,source,'--formats','long,shorts','--publish' if self.publish.get() else '--no-publish']
-        cfg=ROOT/'.local/pipeline-config.json'
-        if cfg.exists(): args.extend(['--config',cfg])
+        identifier,args=production_request(source_flag,source,base,self.name.get().strip(),self.publish.get())
         if self.credits.get().strip(): args.extend(['--credits',self.credits.get().strip().strip('"')])
-        if self.rights.get().strip(): args.extend(['--rights-evidence',self.rights.get().strip()])
         self.launch(identifier,[args,['run','--job',identifier]])
 
     def resume(self):
@@ -276,6 +312,8 @@ class Launcher:
 
 
 def main():
+    if sys.argv[1:2]==['--start-file']:
+        sys.exit(start_file(sys.argv[2:]))
     if len(sys.argv)==3 and sys.argv[1]=='--self-test':
         python,env=production_environment(ROOT)
         help_result=command('--help')
