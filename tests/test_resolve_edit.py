@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from fonte import save_json
@@ -26,6 +26,25 @@ def example(root):
 
 
 class EditorialTimelineTests(unittest.TestCase):
+    def test_recovery_preview_resumes_native_work_without_dispatching_to_codex(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp); job=Job(root,'job'); request=root/'recovery.json'
+            receipt=root/'receipt.json'
+            result={'project':'recovery','timeline':'fixture','output':str(root/'preview.mp4')}
+            save_json(request,dict(result,receipt=str(receipt),cuts=[{}, {}, {}]))
+            resolve=object()
+            with patch('resolve_worker.ensure_ready'),patch('resolve_worker.connect',return_value=resolve), \
+                 patch('resolve_worker.dispatch') as codex, \
+                 patch('resolve_native.prepare',return_value={'edited':[0]}) as prepare, \
+                 patch('resolve_native.edit_cut') as edit, \
+                 patch('resolve_native.render_preview',side_effect=lambda *_: save_json(receipt,result)) as render:
+                self.assertEqual(dispatch_checked(job,{'config':config()},root,request,'preview_recovery'),result)
+                self.assertEqual(dispatch_checked(job,{'config':config()},root,request,'preview_recovery'),result)
+            prepare.assert_called_once_with(resolve,request)
+            self.assertEqual(edit.call_args_list,[call(resolve,request,1),call(resolve,request,2)])
+            render.assert_called_once_with(resolve,request)
+            codex.assert_not_called()
+
     def test_approved_export_uses_resolve_without_a_new_codex_call(self):
         with TemporaryDirectory() as temp:
             root=Path(temp); job=Job(root,'job'); request=root/'approved.json'

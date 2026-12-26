@@ -132,10 +132,21 @@ def dispatch_checked(job,data,directory,manifest_path,action):
     from resolve_worker import connect, dispatch, ensure_ready
     record=read_json(manifest_path); receipt=Path(record['receipt'])
     if not receipt.exists():
-        if action=='render_approved':
-            from resolve_native import render_approved
+        if action in ('render_approved','preview_recovery'):
             ensure_ready(directory,data['config'])
-            render_approved(connect(),manifest_path)
+            resolve=connect()
+            if action=='preview_recovery':
+                from resolve_native import prepare, edit_cut, render_preview
+                progress=prepare(resolve,manifest_path)
+                for index in range(len(record['cuts'])):
+                    if job.cancel.exists(): raise Pending('Prévia de recuperação cancelada pelo operador.')
+                    if index not in progress['edited']:
+                        edit_cut(resolve,manifest_path,index)
+                if job.cancel.exists(): raise Pending('Prévia de recuperação cancelada pelo operador.')
+                render_preview(resolve,manifest_path)
+            else:
+                from resolve_native import render_approved
+                render_approved(resolve,manifest_path)
         else:
             editorial_budget(job,data['config'])
             dispatch(directory,manifest_path,data['config'],action)
@@ -158,6 +169,8 @@ def editorial_render(job,data,layout,directory,prefix=''):
     context,images=plan_evidence(layout,plan_dir)
     plan=ask(job,data,'timeline',plan_dir,context,images)
     max_revisions=data['config'].get('max_auto_revisions',1)
+    stage='shorts' if layout.get('vertical') else 'render'
+    extra_preview=data.get('stages',{}).get(stage,{}).get('extra_preview')
     composition_revision=PORTRAIT_COMPOSITION_REVISION if layout.get('vertical') else COMPOSITION_REVISION
     for version in range(max_revisions+1):
         draft=apply_plan(layout,plan)
@@ -181,7 +194,8 @@ def editorial_render(job,data,layout,directory,prefix=''):
             if saved['cuts']!=draft['cuts'] or saved['edit']!=draft['edit']:
                 raise Pending('As decisões de uma prévia existente mudaram; use uma nova versão.')
             draft=saved
-        record=dispatch_checked(job,data,directory,path,'preview')
+        action='preview_recovery' if extra_preview and version==max_revisions else 'preview'
+        record=dispatch_checked(job,data,directory,path,action)
         # A completed file alone is not sufficient while Resolve may still be writing it.
         report=directory/f'{stem}.validated.json'
         review_output=output.with_suffix('.audio.working.mp4') if layout.get('vertical') else output
