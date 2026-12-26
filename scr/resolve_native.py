@@ -299,6 +299,10 @@ def edit_cut(resolve,manifest_path,index):
 
 
 def render_preview(resolve,manifest_path):
+    return render_timeline(resolve,manifest_path)
+
+
+def render_timeline(resolve,manifest_path):
     data=json.loads(Path(manifest_path).read_text(encoding='utf8'))
     progress=json.loads(Path(data['assembly_state']).read_text(encoding='utf8'))
     check(sorted(progress['edited'])==list(range(len(data['cuts']))),'Montagem editorial ainda incompleta.')
@@ -337,7 +341,7 @@ def deliver(resolve,project,timeline,data,receipt):
 
 
 def render_approved(resolve,manifest_path):
-    """Render the very same project that Codex approved after preview."""
+    """Export the saved native timeline, reusing the render receipt when present."""
     data=json.loads(Path(manifest_path).read_text(encoding='utf8'))
     receipt=Path(data['receipt'])
     if receipt.exists(): return json.loads(receipt.read_text(encoding='utf8'))

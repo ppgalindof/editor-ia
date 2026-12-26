@@ -245,9 +245,9 @@ def package(key, name):
 
 
 def publication_approval(folder):
-    review_path=folder/'review.local.json'
-    if not review_path.is_file() or read(review_path).get('decision')!='approved':
-        raise ValueError('A edição requer revisão editorial aprovada.')
+    qa_path=folder/'validacao.local.json'
+    if not qa_path.is_file() or read(qa_path).get('status')!='passed':
+        raise ValueError('A edição requer validação técnica aprovada.')
 
 
 def upload(api, movie, body):

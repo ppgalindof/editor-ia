@@ -1,9 +1,8 @@
-from copy import deepcopy
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from fonte import save_json
@@ -34,7 +33,7 @@ class EditorialTimelineTests(unittest.TestCase):
                 layout,plan=example(directory)
                 if vertical: layout.update(vertical=True,width=1080,height=1920)
                 prefix='short-01-' if vertical else ''
-                data={'config':config()}
+                data={'config':dict(config(),resolve_preflight=True)}
                 manifests=[]
 
                 def plan_once(job,data,phase,plan_dir,context,images):
@@ -62,39 +61,19 @@ class EditorialTimelineTests(unittest.TestCase):
                 self.assertFalse(list(directory.glob('*preview*.manifest.json')))
                 self.assertEqual(read_json(plan_checkpoint(directory,data['config'],prefix))['plan'],plan)
 
-    def test_recovery_preview_resumes_native_work_without_dispatching_to_codex(self):
+    def test_final_edit_uses_mcp_and_reuses_the_receipt(self):
         with TemporaryDirectory() as temp:
-            root=Path(temp); job=Job(root,'job'); request=root/'recovery.json'
+            root=Path(temp); job=Job(root,'job'); request=root/'direct.json'
             receipt=root/'receipt.json'
-            result={'project':'recovery','timeline':'fixture','output':str(root/'preview.mp4')}
-            save_json(request,dict(result,receipt=str(receipt),cuts=[{}, {}, {}]))
-            resolve=object()
-            with patch('resolve_worker.ensure_ready'),patch('resolve_worker.connect',return_value=resolve), \
-                 patch('resolve_worker.dispatch') as codex, \
-                 patch('resolve_native.prepare',return_value={'edited':[0]}) as prepare, \
-                 patch('resolve_native.edit_cut') as edit, \
-                 patch('resolve_native.render_preview',side_effect=lambda *_: save_json(receipt,result)) as render:
-                self.assertEqual(dispatch_checked(job,{'config':config()},root,request,'preview_recovery'),result)
-                self.assertEqual(dispatch_checked(job,{'config':config()},root,request,'preview_recovery'),result)
-            prepare.assert_called_once_with(resolve,request)
-            self.assertEqual(edit.call_args_list,[call(resolve,request,1),call(resolve,request,2)])
-            render.assert_called_once_with(resolve,request)
-            codex.assert_not_called()
-
-    def test_approved_export_uses_resolve_without_a_new_codex_call(self):
-        with TemporaryDirectory() as temp:
-            root=Path(temp); job=Job(root,'job'); request=root/'approved.json'
-            receipt=root/'receipt.json'
-            result={'project':'approved','timeline':'fixture','output':str(root/'final.mp4')}
+            result={'project':'final','timeline':'fixture','output':str(root/'final.mp4')}
             save_json(request,dict(result,receipt=str(receipt)))
-            resolve=object()
-            with patch('resolve_worker.ensure_ready'),patch('resolve_worker.connect',return_value=resolve), \
-                 patch('resolve_worker.dispatch') as codex,patch('pipeline.editorial_budget') as budget, \
-                 patch('resolve_native.render_approved',side_effect=lambda *_: save_json(receipt,result)) as render:
-                self.assertEqual(dispatch_checked(job,{'config':config()},root,request,'render_approved'),result)
-            render.assert_called_once_with(resolve,request)
-            codex.assert_not_called()
-            budget.assert_not_called()
+            data={'config':config()}
+            def dispatch(*args):
+                save_json(receipt,result)
+            with patch('resolve_worker.dispatch',side_effect=dispatch) as codex:
+                self.assertEqual(dispatch_checked(job,data,root,request,'render_direct'),result)
+                self.assertEqual(dispatch_checked(job,data,root,request,'render_direct'),result)
+            codex.assert_called_once_with(root,request,data['config'],'render_direct')
 
     def test_soundtrack_gain_uses_the_editor_target_and_preserves_source(self):
         with TemporaryDirectory() as temp:
@@ -121,63 +100,3 @@ class EditorialTimelineTests(unittest.TestCase):
             self.assertTrue(0<max(select_frames(layout))<2)
             plan['cuts'][0]['plates']=[]
             with self.assertRaises(Pending): apply_plan(layout,plan)
-
-    def test_revised_preview_is_approved_before_final_render(self):
-        with TemporaryDirectory() as temp:
-            root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
-            old_preview=directory/'preview-01.mp4'; old_preview.write_bytes(b'preserved older composition')
-            layout,plan=example(directory); corrected=deepcopy(plan); corrected['cuts'][0]['camera_zoom']=1.08
-            settings={'config':dict(config(),max_auto_revisions=1,resolve_preflight=True),'stages':{'render':{'extra_preview':1}}}
-            actions=[]
-            def mcp(job,data,directory,path,action):
-                request=read_json(path); actions.append((action,request))
-                Path(request['output']).write_bytes(b'fixture')
-                result={k:request[k] for k in ('project','timeline','output')}
-                result['render_id']='fixture'; save_json(Path(request['receipt']),result)
-                return result
-            decisions=[plan,{'decision':'adjust','issues':['zoom'],'limitations':[],'plan':corrected},
-                       {'decision':'approved','issues':[],'limitations':['frames only'],'plan':corrected}]
-            with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
-                 patch('resolve_edit.dispatch_checked',side_effect=mcp),patch('resolve_worker.wait_render'), \
-                 patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={'duration_seconds':2}):
-                editorial_render(job,settings,layout,directory)
-            self.assertEqual([action for action,_ in actions],['preview','preview_recovery','render_approved'])
-            self.assertNotEqual(actions[0][1]['project'],actions[1][1]['project'])
-            self.assertEqual(actions[1][1]['project'],actions[2][1]['project'])
-            self.assertEqual(actions[1][1]['cuts'][0]['edit']['camera_zoom'],1.08)
-            self.assertEqual(read_json(directory/'timeline-approved.local.json')['plan'],corrected)
-            self.assertEqual(old_preview.read_bytes(),b'preserved older composition')
-
-    def test_preview_rejection_cannot_render_final(self):
-        with TemporaryDirectory() as temp:
-            root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
-            layout,plan=example(directory)
-            decisions=[plan,{'decision':'human_review','issues':['composition'],'limitations':[],'plan':plan}]
-            def draft(job,data,directory,path,action):
-                self.assertEqual(action,'preview'); request=read_json(path)
-                Path(request['output']).write_bytes(b'fixture'); return {}
-            with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
-                 patch('resolve_edit.dispatch_checked',side_effect=draft) as mcp,patch('resolve_worker.wait_render'), \
-                 patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={}):
-                with self.assertRaises(Pending): editorial_render(job,{'config':dict(config(),resolve_preflight=True)},layout,directory)
-            mcp.assert_called_once()
-            self.assertFalse(Path(layout['receipt']).exists())
-
-    def test_preview_content_issue_requests_automatic_revision(self):
-        from revisao import pending_targeted
-        with TemporaryDirectory() as temp:
-            root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True); job.folder.mkdir(parents=True)
-            layout,plan=example(directory)
-            data={'config':dict(config(),editorial_mode='codex',max_auto_revisions=1,resolve_preflight=True),'status':'blocked','stages':{'render':{'status':'blocked'}}}
-            decisions=[plan,{'decision':'targeted_revision','issues':['Trim dangling word'],'limitations':[],'plan':plan}]
-            def draft(job,data,directory,path,action):
-                self.assertEqual(action,'preview'); request=read_json(path)
-                Path(request['output']).write_bytes(b'fixture'); return {}
-            with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
-                 patch('resolve_edit.dispatch_checked',side_effect=draft) as mcp,patch('resolve_worker.wait_render'), \
-                 patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={}):
-                with self.assertRaises(Pending): editorial_render(job,data,layout,directory)
-            mcp.assert_called_once()
-            self.assertTrue(pending_targeted(job,data))
-            data['revision_count']=1
-            self.assertFalse(pending_targeted(job,data))

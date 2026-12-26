@@ -256,7 +256,7 @@ class PipelineTests(unittest.TestCase):
         blocked=True
         def child(j,stage,timeout,attempt):
             executed.append(stage)
-            if blocked and stage=='review': return {'status':'blocked','error':'human review'}
+            if blocked and stage=='qa': return {'status':'blocked','error':'Valida??o t?cnica pendente.'}
             return {'status':'done'}
         with patch('pipeline.child',side_effect=child),patch('pipeline.stage_outputs',return_value={'asset':'hash'}), \
              patch('pipeline.output_files',return_value=[Path('asset')]), \
@@ -264,37 +264,29 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(run(job)['status'],'blocked')
             blocked=False; executed.clear()
             self.assertEqual(run(job,resume=True)['status'],'ready_local')
-            self.assertEqual(executed,['review','publish'])
+            self.assertEqual(executed,['qa','publish'])
         self.assertFalse(job.read()['publish'])
         self.assertEqual(run(job,dry_run=True)['dry_run'],True)
 
-    def test_codex_recovery_can_apply_one_more_preview_and_keeps_publication_gated(self):
-        from resolve_native import COMPOSITION_REVISION
-
-        enqueue(self.root,'job','Job',from_id='old',publish=True,settings=dict(config(),max_auto_revisions=1))
+    def test_resume_reuses_exports_from_jobs_with_a_legacy_review(self):
+        enqueue(self.root,'job','Job',from_id='old')
         job=Job(self.root,'job')
-        review=job.phase(f'timeline-review-{COMPOSITION_REVISION}-02')
-        review.mkdir()
-        save_json(review/'timeline_review.json',{'decision':'adjust'})
-
-        def child(current,stage,timeout,attempt):
-            if stage=='render' and attempt==1:
-                return {'status':'blocked','error':'A prévia requer intervenção: corrigir contraste.'}
-            if stage=='render':
-                self.assertTrue(current.read()['stages']['render']['extra_preview'])
-            if stage=='publish':
-                return {'status':'blocked','error':'Upload anterior sem ID confirmado.'}
-            return {'status':'done'}
-
-        with patch('pipeline.child',side_effect=child),patch('pipeline.stage_outputs',return_value={'asset':'hash'}), \
-             patch('pipeline.output_files',return_value=[Path('asset')]),patch('pipeline.time.sleep'), \
-             patch('recovery.diagnose',side_effect=[{'action':'extra_preview','diagnosis':'Corrigir a prévia.'},
-                                                    {'action':'operator','diagnosis':'Conferir o Studio.'}]) as diagnose:
-            outcome=run(job)
-        self.assertEqual(outcome['next'],'publish')
-        self.assertEqual(outcome['stages']['render']['attempts'],2)
-        self.assertEqual(outcome['stages']['publish']['attempts'],1)
-        self.assertEqual([call.args[-1] for call in diagnose.call_args_list],[['operator','extra_preview'],['operator']])
+        state=job.read()
+        state.update(status='blocked',stages={
+            **{stage:{'status':'done','code':'current','artifacts':{}}
+               for stage in STAGES if stage!='publish'},
+            'review':{'status':'blocked','error':'Revisão solicitou correção localizada.'}
+        })
+        state['stages']['render']['code']='older'
+        state['stages']['shorts']['code']='older'
+        job.save(state)
+        with patch('pipeline.stage_version',return_value='current'), \
+             patch('pipeline.stage_outputs',return_value={}),patch('pipeline.output_files',return_value=[]), \
+             patch('pipeline.child',return_value={'status':'done'}) as child:
+            result=run(job,resume=True)
+        self.assertEqual((result['status'],result['next']),('ready_local',None))
+        self.assertEqual([(call.args[1]) for call in child.call_args_list],['publish'])
+        self.assertIsNone(job.read().get('revision_job'))
 
     def test_codex_spend_cap_blocks_without_calling_codex_for_recovery(self):
         enqueue(self.root,'job','Job',from_id='old')
@@ -326,10 +318,10 @@ class PipelineTests(unittest.TestCase):
         enqueue(self.root,'job','Job',from_id='old',publish=True)
         job=Job(self.root,'job'); job.folder.mkdir(parents=True)
         with patch('pipeline.command') as call:
-            with self.assertRaisesRegex(ValueError,'aprovação editorial'):
+            with self.assertRaisesRegex(ValueError,'validação técnica aprovada'):
                 run_stage(job,'publish',job.read())
             call.assert_not_called()
-        save_json(job.folder/'review.local.json',{'decision':'approved'})
+        save_json(job.folder/'validacao.local.json',{'status':'passed'})
         save_json(job.folder/'publicacao.local.json',dict(titulo='Faith',descricao='Fixture',hashtags='#Faith',
                                                            tags=['faith'],infantil=False,sintetico=False))
         save_json(job.folder/'creditos.json',dict(title='Faith',preacher='Speaker',church='Church',
@@ -382,26 +374,6 @@ class PipelineTests(unittest.TestCase):
             run_stage(job,'render',job.read())
             native.assert_called_once(); legacy.assert_not_called()
 
-    def test_targeted_review_creates_bounded_revision(self):
-        settings=dict(config(),editorial_mode='codex',max_auto_revisions=1)
-        enqueue(self.root,'parent','Parent',from_id='source',settings=settings)
-        enqueue(self.root,'revised','Parent-v2',from_id='parent',settings=settings)
-        parent=Job(self.root,'parent'); revised=Job(self.root,'revised')
-        parent.folder.mkdir(parents=True); revised.folder.mkdir(parents=True)
-        a=parent.read(); a.update(status='blocked',stages={'review':{'status':'blocked'}}); parent.save(a)
-        save_json(parent.folder/'review.local.json',{'decision':'targeted_revision','issues':['fix'],'limitations':[]})
-        b=revised.read(); b['revision_count']=1; revised.save(b)
-        def prepare(job,data):
-            data['revision_job']=revised.id; job.save(data); return revised
-        with patch('revisao.prepare',side_effect=prepare) as correction,patch('pipeline.child',return_value={'status':'done'}),patch('pipeline.stage_outputs',return_value={'media':'hash'}),patch('pipeline.output_files',return_value=[Path('asset')]):
-            result=run(parent,resume=True)
-            self.assertEqual(result['id'],'revised'); self.assertEqual(result['status'],'ready_local')
-            self.assertEqual(parent.read()['revision_job'],'revised'); correction.assert_called_once()
-        from revisao import pending_targeted
-        b=revised.read(); b.update(status='blocked',stages={'review':{'status':'blocked'}}); revised.save(b)
-        save_json(revised.folder/'review.local.json',{'decision':'targeted_revision','issues':['fix'],'limitations':[]})
-        self.assertFalse(pending_targeted(revised,b))
-
     def test_revision_can_merge_overlaps_and_keep_an_opening_hook(self):
         from revisao import validate_revision_selection
         def segment(start,end):
@@ -414,45 +386,6 @@ class PipelineTests(unittest.TestCase):
                         [segment(24,34),segment(33,38)]):
             with self.assertRaises(ValueError):
                 validate_revision_selection(original,invalid)
-
-    def test_worker_follows_two_editorial_revisions_without_replaying_final_block(self):
-        settings=dict(config(),editorial_mode='codex')
-        self.assertEqual(settings['max_auto_revisions'],2)
-        versions=[Job(self.root,identifier) for identifier in ('original','v2','v3')]
-        for count,job in enumerate(versions):
-            enqueue(self.root,job.id,job.id,from_id='source',settings=settings)
-            data=job.read()
-            data['revision_count']=count
-            job.save(data)
-        review={'decision':'targeted_revision','issues':['Corrigir os cartões bíblicos.'],'limitations':[]}
-
-        def stage(job,name,timeout,attempt):
-            if name=='review':
-                job.folder.mkdir(parents=True)
-                save_json(job.folder/'review.local.json',review)
-                job.phase('review').mkdir()
-                save_json(job.phase('review')/'review.json',review)
-                return {'status':'blocked'}
-            return {'status':'done'}
-
-        def prepare(job,data):
-            successor=versions[data['revision_count']+1]
-            data['revision_job']=successor.id
-            job.save(data)
-            return successor
-
-        with patch('pipeline.child',side_effect=stage) as child, \
-             patch('pipeline.stage_outputs',return_value={}),patch('pipeline.output_files',return_value=[]), \
-             patch('revisao.prepare',side_effect=prepare) as handoff,patch('recovery.diagnose') as diagnose:
-            first=run(versions[0])
-            calls=child.call_count
-            resumed=run(versions[0],resume=True)
-            self.assertEqual(child.call_count,calls)
-        self.assertEqual(handoff.call_count,2)
-        diagnose.assert_not_called()
-        self.assertEqual((first['id'],resumed['id'],resumed['next']),('v3','v3','review'))
-        self.assertIn('Limite de correções automáticas',resumed['stages']['review']['error'])
-        self.assertIn(review['issues'][0],resumed['stages']['review']['error'])
 
     def test_selection_handles_do_not_include_adjacent_words(self):
         rows=[[[0.0,1.0,' Previous'],[1.0,1.5,' Trust'],[1.5,2.0,' God'],[2.0,3.0,' Next']]]

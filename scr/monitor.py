@@ -3,7 +3,7 @@ from datetime import datetime
 import json
 
 
-STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
+STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','publish')
 LABELS=dict(source='Fonte e créditos',transcript='Transcrição',selection='Seleção editorial',direction='Direção artística',metadata='Metadados',plan='Plano',render='Renderização',thumbnail='Thumbnail',shorts='Shorts',qa='Validação técnica',review='Revisão editorial',publish='Entrega e publicação')
 STATES=dict(queued='Na fila',running='Executando',blocked='Pendência',ready_local='Concluído localmente',scheduled='Agendado',canceled='Cancelado',retryable_error='Falha temporária',failed='Falha')
 ACTIVITIES=dict(source='Importando e validando a gravação',transcript='Transcrevendo o áudio com Whisper local',

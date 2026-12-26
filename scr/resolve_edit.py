@@ -7,13 +7,11 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
-import uuid
 
-from editor import command, preview, transcript, validate
+from editor import command, preview, transcript
 from etapa_ia import Pending, decide, read_json, validate_schema, SCHEMAS
 from fonte import save_json
 from jsonio import replace_file
-from resolve_native import COMPOSITION_REVISION, PORTRAIT_COMPOSITION_REVISION
 
 
 def apply_plan(layout,plan):
@@ -131,27 +129,12 @@ def ask(job,data,phase,directory,context,images):
 
 def dispatch_checked(job,data,directory,manifest_path,action):
     from pipeline import editorial_budget
-    from resolve_worker import connect, dispatch, ensure_ready
+    from resolve_worker import dispatch
     record=read_json(manifest_path); receipt=Path(record['receipt'])
     if not receipt.exists():
-        if action in ('render_approved','preview_recovery','render_direct'):
-            ensure_ready(directory,data['config'])
-            resolve=connect()
-            if action!='render_approved':
-                from resolve_native import prepare, edit_cut, render_preview
-                progress=prepare(resolve,manifest_path)
-                for index in range(len(record['cuts'])):
-                    if job.cancel.exists(): raise Pending('Montagem no Resolve cancelada pelo operador.')
-                    if index not in progress['edited']:
-                        edit_cut(resolve,manifest_path,index)
-                if job.cancel.exists(): raise Pending('Render no Resolve cancelado pelo operador.')
-                render_preview(resolve,manifest_path)
-            else:
-                from resolve_native import render_approved
-                render_approved(resolve,manifest_path)
-        else:
-            editorial_budget(job,data['config'])
-            dispatch(directory,manifest_path,data['config'],action)
+        if job.cancel.exists(): raise Pending('Montagem no Resolve cancelada pelo operador.')
+        editorial_budget(job,data['config'])
+        dispatch(directory,manifest_path,data['config'],action)
     if not receipt.is_file(): raise Pending('O Resolve não confirmou o render da timeline editorial.')
     result=read_json(receipt)
     if any(result.get(k)!=record[k] for k in ('project','timeline','output')):
@@ -160,8 +143,9 @@ def dispatch_checked(job,data,directory,manifest_path,action):
 
 
 def plan_checkpoint(directory,config,prefix=''):
-    suffix='timeline-approved' if config.get('resolve_preflight',True) else 'timeline-render-plan'
-    return directory/f'{prefix}{suffix}.local.json'
+    direct=directory/f'{prefix}timeline-render-plan.local.json'
+    legacy=directory/f'{prefix}timeline-approved.local.json'
+    return legacy if legacy.is_file() and not direct.is_file() else direct
 
 
 def render_from_plan(job,data,layout,directory,prefix,plan):
@@ -185,99 +169,31 @@ def render_from_plan(job,data,layout,directory,prefix,plan):
         if Path(final['output']).exists():
             raise Pending('Render direto encontrado sem recibo; confira o job antes de retomar.')
         save_json(path,final)
-    save_json(plan_checkpoint(directory,data['config'],prefix),{'project':final['project'],'plan':plan,'manifest':path.name})
+    save_json(directory/f'{prefix}timeline-render-plan.local.json',
+              {'project':final['project'],'plan':plan,'manifest':path.name})
     dispatch_checked(job,data,directory,path,'render_direct')
 
 
 def editorial_render(job,data,layout,directory,prefix=''):
-    """Codex chooses a complete look, inspects rendered drafts, then approves delivery."""
-    from resolve_worker import wait_render
+    """Plan the native edit, then apply it and start the final render via Codex MCP."""
     plan_dir=job.phase(prefix+'timeline'); plan_dir.mkdir(parents=True,exist_ok=True)
     fingerprint=hashlib.sha256(json.dumps({k:v for k,v in layout.items() if k!='project'},sort_keys=True).encode()).hexdigest()
     stamp=plan_dir/'input.local.json'
     if stamp.exists() and read_json(stamp)['fingerprint']!=fingerprint:
-        raise Pending('A entrada da timeline editorial mudou; use um novo job para revisar o plano.')
+        raise Pending('A entrada da timeline editorial mudou; confira o plano antes de renderizar.')
     save_json(stamp,{'fingerprint':fingerprint})
-    direct=not data['config'].get('resolve_preflight',True)
     result=plan_dir/'timeline.json'
-    if direct and result.is_file():
+    if result.is_file():
         plan=read_json(result)
     else:
-        revision_feedback=data.get('revision_feedback')
-        context,images=plan_evidence(layout,plan_dir,include_source_cards=direct or bool(revision_feedback))
-        context['requirements']={'text':'Use shade 1 on non-illustrated cards when the source has competing slides or captions. '
-                                        'Shade 1 fully covers the source for the duration of the card.'}
-        if direct:
-            context['requirements']['render']='This plan will be applied directly at delivery resolution.'
-        if revision_feedback:
-            context['previous_review_issues']=revision_feedback
+        context,images=plan_evidence(layout,plan_dir,include_source_cards=True)
+        context['requirements']={
+            'text':'Use shade 1 on non-illustrated cards when the source has competing slides or captions. '
+                   'Shade 1 fully covers the source for the duration of the card.',
+            'render':'The edit will be applied directly at delivery resolution. Verify each cut, '
+                     'graphic, caption and transition using the supplied source frames before returning.'
+        }
+        if data.get('revision_feedback'):
+            context['previous_review_issues']=data['revision_feedback']
         plan=ask(job,data,'timeline',plan_dir,context,images)
-    if direct:
-        render_from_plan(job,data,layout,directory,prefix,plan)
-        return
-    max_revisions=data['config'].get('max_auto_revisions',1)
-    stage='shorts' if layout.get('vertical') else 'render'
-    recovery_previews=int(data.get('stages',{}).get(stage,{}).get('extra_preview',0))
-    composition_revision=PORTRAIT_COMPOSITION_REVISION if layout.get('vertical') else COMPOSITION_REVISION
-    for version in range(max_revisions+1):
-        draft=apply_plan(layout,plan)
-        # A native composition fix must not reuse a video or decision made
-        # against the older implementation. The editorial plan stays reusable.
-        stem=f'{prefix}preview-{composition_revision}-{version+1:02d}'
-        path=directory/f'{stem}.manifest.json'; state=directory/f'{stem}.assembly.json'
-        receipt=directory/f'{stem}.receipt.json'; output=directory/f'{stem}.mp4'
-        if not path.exists() or (not state.exists() and not receipt.exists()):
-            if draft.get('score'):
-                draft['score']=str(prepare_score(draft['score'],plan['music_lufs']).resolve())
-                draft['score_normalized']=True
-            draft.update(project=f'Tomoteros-Draft-{uuid.uuid4().hex[:12]}',receipt=str(receipt.resolve()),
-                         assembly_state=str(state.resolve()),output=str(output.resolve()),output_dir=str(directory.resolve()),output_name=stem,
-                         drt=str((directory/f'{stem}.drt').resolve()),drp=str((directory/f'{stem}.drp').resolve()),
-                         render_width=540 if layout.get('vertical') else 960,render_height=960 if layout.get('vertical') else 540)
-            if output.exists(): raise Pending('Prévia existente sem recibo de montagem; preserve a edição e revise o job.')
-            save_json(path,draft)
-        else:
-            saved=read_json(path)
-            if saved['cuts']!=draft['cuts'] or saved['edit']!=draft['edit']:
-                raise Pending('As decisões de uma prévia existente mudaram; use uma nova versão.')
-            draft=saved
-        action='preview_recovery' if version>max_revisions-recovery_previews else 'preview'
-        record=dispatch_checked(job,data,directory,path,action)
-        # A completed file alone is not sufficient while Resolve may still be writing it.
-        report=directory/f'{stem}.validated.json'
-        review_output=output.with_suffix('.audio.working.mp4') if layout.get('vertical') else output
-        if not report.exists():
-            wait_render(job,record,directory/f'{stem}.progress.json')
-            if layout.get('vertical'):
-                from shorts import normalize_short_audio
-                normalize_short_audio(output,review_output,plan['voice_lufs'])
-            fps=Fraction(30) if draft['rate']=='30' else Fraction(30000,1001)
-            expected={'cuts':draft['cuts'],'fps':str(fps),'width':draft['render_width'],'height':draft['render_height']}
-            result=validate(review_output,expected,aspect=(9,16) if layout.get('vertical') else (16,9))
-            with review_output.open('rb') as stream: result['sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
-            save_json(report,result)
-        else:
-            with review_output.open('rb') as stream: checksum=hashlib.file_digest(stream,'sha256').hexdigest()
-            if read_json(report).get('sha256')!=checksum:
-                raise Pending('A prévia validada mudou; preserve a edição e revise o job.')
-        review_dir=job.phase(prefix+f'timeline-review-{composition_revision}-{version+1:02d}'); review_dir.mkdir(parents=True,exist_ok=True)
-        previews,frames=mosaics(review_output,select_frames(layout),review_dir,'frame')
-        decision=ask(job,data,'timeline_review',review_dir,{'timeline':context,'plan':plan,'technical':read_json(report),'samples':frames},previews)
-        if decision['decision']=='approved':
-            if decision['plan']!=plan: raise Pending('A aprovação deve confirmar exatamente o plano mostrado na prévia.')
-            final=deepcopy(layout); final.update(project=draft['project'])
-            if draft.get('score_normalized'):
-                final.update(score=draft['score'],score_normalized=True)
-            final_path=directory/f'{prefix}approved.manifest.json'; save_json(final_path,final)
-            save_json(directory/f'{prefix}timeline-approved.local.json',{'preview':str(review_output),'project':draft['project'],'plan':plan,'review':decision})
-            dispatch_checked(job,data,directory,final_path,'render_approved')
-            return
-        if decision['decision']=='targeted_revision' and not prefix:
-            save_json(job.folder/'preview-review.local.json',{'decision':'targeted_revision','issues':decision['issues'],
-                      'limitations':decision['limitations'],'preview_images':[str(p.resolve()) for p in previews]})
-            raise Pending('A revisão da prévia solicitou correção editorial dos trechos.')
-        if decision['decision']!='adjust' or version>=max_revisions:
-            problem=decision['issues'][0] if decision['issues'] else 'A decisão editorial requer avaliação humana.'
-            raise Pending(f'A prévia requer intervenção: {problem}')
-        if decision['plan']==plan: raise Pending('O Codex solicitou ajustes sem alterar o plano de edição.')
-        plan=decision['plan']
+    render_from_plan(job,data,layout,directory,prefix,plan)

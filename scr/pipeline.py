@@ -20,12 +20,12 @@ from catalogo import approved_path, approved_record, search, register
 from editor import probe, transcript, transcribe, preview, validate, command
 from etapa_ia import decide, read_json, EditorialTimeout, Pending
 from fonte import canonical, ingest, save_json
+from monitor import STAGES
 from jsonio import replace_file
 from montagem_canal import build, parse
 
 ROOT=Path(__file__).resolve().parents[1]
 DEFAULT=ROOT/'config/pipeline.example.json'
-STAGES=('source','transcript','selection','direction','metadata','plan','render','thumbnail','shorts','qa','review','publish')
 CREDIT_FIELDS=('title','preacher','church','preached','source')
 
 
@@ -47,6 +47,8 @@ def config(overrides=None):
     result=read_json(DEFAULT)
     if overrides:
         extra=read_json(overrides)
+        for legacy in ('resolve_preflight','max_auto_revisions'):
+            extra.pop(legacy,None)
         if extra.keys()-result.keys():
             raise ValueError('Configuração contém campos desconhecidos.')
         result.update(extra)
@@ -55,10 +57,10 @@ def config(overrides=None):
         raise ValueError('Configuração de pipeline inválida.')
     if any(type(result[k]) is not int or result[k]<0 for k in ('max_auxiliary_tokens','max_revision_auxiliary_tokens')):
         raise ValueError('O limite editorial deve ser zero ou um inteiro positivo.')
-    if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial','resolve_preflight')):
+    if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial')):
         raise ValueError('Configuração booleana inválida.')
-    if result['render_backend'] not in ('resolve_mcp','ffmpeg') or type(result['max_auto_revisions']) is not int or not 0<=result['max_auto_revisions']<=2:
-        raise ValueError('Configuração de render ou de revisões inválida.')
+    if result['render_backend'] not in ('resolve_mcp','ffmpeg'):
+        raise ValueError('Configuração de render inválida.')
     for field in ('model_by_phase','reasoning_by_phase'):
         if not isinstance(result[field],dict) or any(not isinstance(k,str) or not isinstance(v,str) for k,v in result[field].items()):
             raise ValueError('Configuração editorial por fase inválida.')
@@ -371,14 +373,6 @@ def finalize_resolve_short(job,data,name,segment,phrase,output):
 
 def run_stage(job,stage,data):
     f=job.folder; cfg=data['config']; f.mkdir(parents=True,exist_ok=True)
-    recovery_previews=int(data.get('stages',{}).get(stage,{}).get('extra_preview',0))
-    if recovery_previews:
-        limit=cfg['max_auxiliary_tokens']
-        reserve=cfg.get('max_revision_auxiliary_tokens',limit)
-        cfg=dict(cfg,max_auto_revisions=cfg.get('max_auto_revisions',1)+recovery_previews,
-                 max_auxiliary_tokens=limit+reserve if limit and reserve else 0,
-                 max_revision_auxiliary_tokens=reserve*2)
-        data=dict(data,config=cfg)
     original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
     reuse=data.get('reuse_name')
     if stage=='source':
@@ -582,26 +576,17 @@ def run_stage(job,stage,data):
                              'description':description,
                              'cover':thumbnail.relative_to(job.root).as_posix(),
                              'reframe':'central; revisão visual obrigatória','preview':str(mosaic)})
-                if cfg.get('resolve_preflight') is False:
-                    made[-1]['artifact_sha256']=digest(output)
+                made[-1]['artifact_sha256']=digest(output)
         save_json(f/data.get('shorts_result_name','shorts-result.local.json'),made)
     elif stage=='qa':
         from validacao import audit
         direct=job.phase('resolve')/'direct.manifest.json'
         audit(f,job.movie(data),job.cover(data),data['name'],direct if direct.is_file() else None)
     elif stage=='review':
-        qa=read_json(f/'validacao.local.json')
-        short_results=read_json(f/'shorts-result.local.json')
-        mosaics=[f/sample['image'] for sample in qa.get('review_samples',[])] or [f/'qa-mosaic.working.jpg']
-        images=[*mosaics,job.cover(data),*[Path(s['preview']) for s in short_results],
-                *[job.root/s['cover'] for s in short_results if s.get('cover')]]
-        result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results},cfg,images)
-        save_json(f/'review.local.json',result)
-        if result['decision']=='targeted_revision':
-            from revisao import revision_message
-            raise Pending(revision_message(data,result))
-        if result['decision']!='approved':
-            raise Pending('Revisão requer avaliação humana.')
+        # A worker started before the update can still request this checkpoint.
+        report=f/'review.local.json'
+        if not report.is_file():
+            save_json(report,{'decision':'skipped','issues':[],'limitations':[]})
     elif stage=='publish':
         result={'status':'local','published':False}
         if data['publish']:
@@ -611,9 +596,9 @@ def run_stage(job,stage,data):
                     raise Pending('Créditos pendentes para publicar. Informe os dados da pregação e retome.')
                 from youtube import metadata
                 metadata(f)
-            review_path=f/'review.local.json'
-            if not review_path.is_file() or read_json(review_path).get('decision')!='approved':
-                raise Pending('Publicação exige aprovação editorial.')
+            qa_path=f/'validacao.local.json'
+            if not qa_path.is_file() or read_json(qa_path).get('status')!='passed':
+                raise Pending('Publicação exige validação técnica aprovada.')
             python=ROOT/'.local/youtube-env/Scripts/python.exe'
             if not python.is_file():
                 raise Pending('Ambiente do YouTube ausente. Execute ./scr/youtube.ps1 instalar.')
@@ -747,7 +732,7 @@ def editorial_events(job):
 
 
 def editorial_failure(job,error,previous_events):
-    if 'Codex CLI não concluiu a decisão' not in error:
+    if not error.startswith(('Codex CLI não concluiu a decisão','Codex não concluiu a chamada MCP')):
         return error
     # Only inspect editorial calls made during this attempt.
     for path in editorial_events(job)-previous_events:
@@ -768,20 +753,14 @@ def editorial_failure(job,error,previous_events):
 
 
 def recover_stage(job,stage,data,record):
-    from recovery import diagnose, preview_adjustment
-    from revisao import revision_request
+    from recovery import diagnose
 
     error=record.get('error','')
-    editorial_revision=revision_request(job,data) if stage in ('render','review') else None
     if (record['status'] not in ('failed','blocked','retryable_error') or job.cancel.exists()
-            or error.startswith(('Preencha ','Créditos pendentes para publicar.',CODEX_SPEND_CAP))
-            or (editorial_revision and editorial_revision[0]==stage)):
+            or stage in ('render','shorts','review')
+            or error.startswith(('Preencha ','Créditos pendentes para publicar.',CODEX_SPEND_CAP))):
         return None
-    preview=(not record.get('extra_preview') and preview_adjustment(job,stage,data,error))
-    retry=(stage!='publish' and not error.startswith(('Percentual do Resolve','A prévia requer intervenção:')))
-    actions=['operator']
-    if preview: actions.append('extra_preview')
-    elif retry: actions.append('retry')
+    actions=['operator'] if stage=='publish' else ['operator','retry']
     record['recovery']={'status':'running','started_at':stamp()}
     job.save(data)
     try:
@@ -797,23 +776,13 @@ def recover_stage(job,stage,data,record):
 def run(job,dry_run=False,resume=False):
     if dry_run:
         return {'dry_run':True,'job':status(job),'stages':STAGES,'publish':job.read()['publish']}
-    from revisao import pending_targeted, prepare, revision_request, revision_message
     existing=job.read()
     if existing.get('revision_job'):
         return run(Job(job.root,existing['revision_job']),resume=True)
-    # Resume an editorial correction without invalidating the previously rendered cut.
-    if resume and pending_targeted(job,existing):
-        return revise(job,prepare)
+    if resume and existing['status'] in ('ready_local','scheduled'):
+        return status(job)
     with exclusive(job.root):
         data=job.read()
-        if resume and data['status']=='blocked':
-            request=revision_request(job,data)
-            cached=job.phase('review')/'review.json'
-            if (request and request[0]=='review' and not pending_targeted(job,data)
-                    and cached.is_file() and read_json(cached)==request[1]):
-                data['stages']['review']['error']=revision_message(data,request[1])
-                job.save(data)
-                return status(job)
         if data.get('file') and 'credits_deferred' not in data and data['stages'].get('source',{}).get('status')!='done':
             data['credits_deferred']=True
         if resume and job.cancel.exists(): job.cancel.unlink()
@@ -823,9 +792,9 @@ def run(job,dry_run=False,resume=False):
         for stage in STAGES:
             record=data['stages'].setdefault(stage,{})
             code=stage_version(stage,data)
-            legacy_rendered=(stage=='render' and 'resolve_preflight' not in data['config']
-                             and record.get('status')=='done')
-            if record.get('status')=='done' and not previous_changed and (record.get('code')==code or legacy_rendered) and record.get('artifacts')==stage_outputs(stage,job,data):
+            if (record.get('status')=='done' and not previous_changed
+                    and (record.get('code')==code or stage in ('render','shorts'))
+                    and record.get('artifacts')==stage_outputs(stage,job,data)):
                 continue
             if stage=='render' and record.get('status')=='done' and job.movie(data).exists():
                 record.update(status='blocked',error='Dependência da montagem mudou; use um novo job/nome para revisão.')
@@ -862,11 +831,8 @@ def run(job,dry_run=False,resume=False):
                     diagnosed=True
                 if job.cancel.exists():
                     record.update(status='canceled',error='Cancelado pelo operador.'); job.save(data); break
-                if action=='extra_preview':
-                    record['extra_preview']=True
-                    job.save(data)
-                retry=record['status']=='retryable_error' and stage!='publish' and turn+1<attempts
-                if action=='operator' or not (action in ('retry','extra_preview') or retry):
+                retry=record['status']=='retryable_error' and stage not in ('render','shorts','publish') and turn+1<attempts
+                if action=='operator' or not (action=='retry' or retry):
                     break
                 time.sleep(2**turn)
             if record['status']!='done':
@@ -881,31 +847,7 @@ def run(job,dry_run=False,resume=False):
                  'editorial':editorial_metrics,'totals':totals if known else None,'cli_invocations':len(editorial_metrics),
                  'model_responses':None,'cost':None}
         save_json(job.control/'metrics.json',metrics)
-    if pending_targeted(job,job.read()) and not job.cancel.exists():
-        return revise(job,prepare)
     return status(job)
-
-
-def revise(job,prepare):
-    from revisao import revision_request
-    with exclusive(job.root):
-        data=job.read()
-        if job.cancel.exists(): return status(job)
-        request=revision_request(job,data)
-        if request is None: return status(job)
-        review=data['stages'][request[0]]
-        data['status']='running'; review['status']='running'; review['started_at']=stamp(); job.save(data)
-        previous_events=editorial_events(job)
-        try:
-            child=prepare(job,data)
-        except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
-            error=editorial_failure(job,str(exc),previous_events)
-            data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {error}'); job.save(data)
-            return status(job)
-        data['status']='blocked'; review.update(status='blocked',error=f'Nova versão criada: {child.id}'); job.save(data)
-        if job.cancel.exists():
-            child.cancel.touch(); return status(job)
-    return run(child,resume=True)
 
 
 def stage_version(stage,data=None):
@@ -942,7 +884,7 @@ def main():
         q=sub.add_parser(action); q.add_argument('--job',required=True)
         if action in ('run','resume'): q.add_argument('--dry-run',action='store_true')
     worker=sub.add_parser('worker'); worker.add_argument('--max-workers',type=int,default=1); worker.add_argument('--dry-run',action='store_true')
-    internal=sub.add_parser('_stage',help=argparse.SUPPRESS); internal.add_argument('--job',required=True); internal.add_argument('--stage',choices=STAGES,required=True)
+    internal=sub.add_parser('_stage',help=argparse.SUPPRESS); internal.add_argument('--job',required=True); internal.add_argument('--stage',choices=(*STAGES,'review'),required=True)
     add=sub.add_parser('asset-add'); add.add_argument('file',type=Path)
     for name in ('title','author','source-url','evidence-url','license','tags'): add.add_argument('--'+name,required=True)
     add.add_argument('--attribution',default=''); add.add_argument('--restrictions',default=''); add.add_argument('--approved',action='store_true')

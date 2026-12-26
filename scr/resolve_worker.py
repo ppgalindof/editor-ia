@@ -186,8 +186,8 @@ def dispatch(directory,manifest_path,cfg,action='execute'):
     metrics=directory/f'resolve-{attempt:02d}.metrics.json'
     data=read_json(manifest_path)
     steps=[(action,'')]
-    if action=='preview':
-        steps=[('prepare',''),*[('edit_cut',f', {i}') for i in range(len(data['cuts']))],('render_preview','')]
+    if action=='render_direct':
+        steps=[('prepare',''),*[('edit_cut',f', {i}') for i in range(len(data['cuts']))],('render_timeline','')]
     scripts=[f'import sys\nsys.path.insert(0,{str(ROOT/"scr")!r})\n'
              f'from resolve_native import {operation}\nresult={operation}(resolve,{str(manifest_path.resolve())!r}{extra})'
              for operation,extra in steps]
@@ -294,7 +294,7 @@ def build(job,data):
     wait_render(job,record)
     if not temporary.is_file(): raise Pending('Resolve informou conclusão, mas o MP4 não foi encontrado.')
     timeline=media/f'{name}.json'
-    if data['config'].get('resolve_editorial') and data['config'].get('resolve_preflight') is False:
+    if (directory/'direct.manifest.json').is_file():
         from validacao import validated_export
         validated_export(temporary,timeline,folder/'render-validation.local.json')
     else:

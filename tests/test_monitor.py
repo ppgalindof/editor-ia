@@ -18,14 +18,14 @@ class MonitorTests(unittest.TestCase):
             state['stages']['render']={'status':'running','started_at':started.isoformat()}
             preview=control/'resolve'; preview.mkdir()
             (preview/'preview.progress.json').write_text(json.dumps({'render_status':'Rendering','percent':80}))
-            self.assertEqual(production_progress(control,state,media),('render',6,50))
+            self.assertEqual(production_progress(control,state,media),('render',6,54))
             report=media/'progresso.local.json'
             report.write_text(json.dumps({'render_status':'Rendering','percent':72}))
-            self.assertEqual(production_progress(control,state,media),('render',6,56))
+            self.assertEqual(production_progress(control,state,media),('render',6,61))
             state['stages']['render']['started_at']=(started+timedelta(minutes=1)).isoformat()
-            self.assertEqual(production_progress(control,state,media),('render',6,50))
+            self.assertEqual(production_progress(control,state,media),('render',6,54))
             state['stages']={stage:{'status':'done'} for stage in STAGES}
-            self.assertEqual(production_progress(control,state,media),(None,12,100))
+            self.assertEqual(production_progress(control,state,media),(None,len(STAGES),100))
 
     def test_local_and_codex_activity_with_reported_tokens(self):
         with TemporaryDirectory() as tmp:

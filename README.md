@@ -4,7 +4,7 @@ Fluxo assistido por IA para transformar pregações cristãs em cortes audiovisu
 
 ## Como usar
 
-Abra `EditorIA.exe` na raiz para informar um link do SermonAudio ou arquivo local e iniciar o worker Python. O Codex planeja enquadramento, animação, composição, transições e mixagem antes do render. O Python monta e exporta o vídeo principal e o Short no DaVinci Resolve Studio. O Codex revisa as duas exportações em uma etapa editorial antes do agendamento automático. O painel mostra a fila, correções, tokens, cancelamento e retomada. [Operação local](docs/operacao-producao.md) descreve a configuração editorial, permissões, contratos e comandos de terminal.
+Abra `EditorIA.exe` na raiz para informar um link do SermonAudio ou arquivo local e iniciar o worker Python. O Codex planeja a edição e aplica os cortes, gráficos, transições e mixagem no DaVinci Resolve Studio via MCP. O Resolve renderiza o vídeo principal e o Short diretamente na resolução de entrega. O Python valida os arquivos e, quando autorizado, agenda a publicação. [Operação local](docs/operacao-producao.md) descreve a configuração editorial, permissões, contratos e comandos de terminal.
 
 Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. [AGENTS.md](AGENTS.md) encaminha o pedido para as skills necessárias.
 
@@ -26,7 +26,7 @@ As skills também podem ser instaladas no diretório pessoal de skills do Codex.
 5. Gerar thumbnail em inglês, projeto/timeline editável e demais materiais de produção.
 6. Renderizar e validar o MP4 e conferir a capa em `exports/`.
 7. Após a [configuração do canal](docs/youtube.md), o fluxo completo agenda a nova edição para o primeiro dia livre a partir de amanhã, às **18h de Brasília**, inclusive fins de semana. Entregar no chat título, descrição, hashtags, tags e o resultado da programação.
-8. Depois de confirmar o agendamento, perguntar se o usuário quer criar um Short de até 1 minuto da mesma edição. Com o aceite, produzir o Short vertical e entregá-lo localmente. O envio do Short ao YouTube segue o pedido explícito do usuário.
+8. A edição completa inclui um Short vertical de até 1 minuto. Com publicação habilitada, agendar os dois vídeos para o mesmo horário.
 
 Para revisar antes de enviar, peça uma entrega local. Edições passadas, revisões e renders manuais ficam locais. A automação é acionada por edição concluída e o próprio YouTube cuida da publicação no horário programado.
 

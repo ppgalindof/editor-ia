@@ -39,7 +39,8 @@ def production_request(source_flag, source, base, name='', publish=False):
     date=datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     identifier=f'job-{base}-{date}'
     args=['enqueue','--job',identifier,'--name',slug(name) if name else f'{base}-{date}',
-          source_flag,source,'--formats','long,shorts','--publish' if publish else '--no-publish']
+          source_flag,source,'--formats','long,shorts','--editorial-mode','codex',
+          '--publish' if publish else '--no-publish']
     cfg=ROOT/'.local/pipeline-config.json'
     if cfg.is_file(): args.extend(['--config',cfg])
     return identifier,args
@@ -61,7 +62,6 @@ def start_file(argv):
             raise ValueError('Selecione um arquivo de vídeo.')
         name=args.name.strip()
         identifier,request=production_request('--file',source,slug(name or source.stem),name,args.publish)
-        request.extend(['--editorial-mode','codex'])
         if args.credits: request.extend(['--credits',args.credits.resolve(strict=True)])
         for action in (request,['start','--job',identifier]):
             result=command(*action)
@@ -122,7 +122,7 @@ class Launcher:
             ttk.Entry(self.details,textvariable=var).grid(row=row,column=1,columnspan=2 if row!=1 else 1,sticky='ew',padx=(12,0),pady=5)
         ttk.Button(self.details,text='Procurar…',command=lambda:self.browse(self.credits,[('JSON','*.json'),('Todos','*.*')])).grid(row=1,column=2,padx=(8,0))
         self.details.grid_remove()
-        ttk.Checkbutton(frame,text='Agendar vídeo principal e Short no YouTube após a revisão',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
+        ttk.Checkbutton(frame,text='Agendar vídeo principal e Short no YouTube após a validação',variable=self.publish).grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
         controls=ttk.Frame(frame); controls.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(6,12))
         self.start_btn=ttk.Button(controls,text='Iniciar produção',command=self.start); self.start_btn.pack(side='left',padx=(0,8))
         self.resume_btn=ttk.Button(controls,text='Retomar job',command=self.resume); self.resume_btn.pack(side='left',padx=(0,8))
@@ -332,14 +332,6 @@ class Launcher:
                 if self.tray:
                     self.tray.update(f'Editor IA · {percent}% geral\n{stage_label} — {status_label}')
                 if record.get('error') and record.get('status')!='running': text+='\n'+brief_error(record['error'])
-                if status=='blocked' and next_stage in ('render','review'):
-                    review_name='preview-review.local.json' if next_stage=='render' else 'review.local.json'
-                    review_path=ROOT/'midia'/identifier/review_name
-                    if review_path.is_file():
-                        review=json.loads(review_path.read_text(encoding='utf8'))
-                        if review.get('decision') in ('targeted_revision','human_review'):
-                            issues=review.get('issues',[])
-                            text+='\nRevisão pendente · '+(brief_error(issues[0]) if issues else 'Consulte as pendências.')
                 self.status.set(text)
                 entries,activity,tokens=snapshot(path.parent,state,self.short_started if self.short_job==identifier else None,media)
                 self.activity.set(activity); self.tokens.set(tokens); self.show_log(identifier,entries)
