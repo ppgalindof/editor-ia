@@ -597,8 +597,11 @@ def run_stage(job,stage,data):
                 *[job.root/s['cover'] for s in short_results if s.get('cover')]]
         result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results},cfg,images)
         save_json(f/'review.local.json',result)
+        if result['decision']=='targeted_revision':
+            from revisao import revision_message
+            raise Pending(revision_message(data,result))
         if result['decision']!='approved':
-            raise Pending('Revisão solicitou correção localizada.' if result['decision']=='targeted_revision' else 'Revisão requer avaliação humana.')
+            raise Pending('Revisão requer avaliação humana.')
     elif stage=='publish':
         result={'status':'local','published':False}
         if data['publish']:
@@ -794,7 +797,7 @@ def recover_stage(job,stage,data,record):
 def run(job,dry_run=False,resume=False):
     if dry_run:
         return {'dry_run':True,'job':status(job),'stages':STAGES,'publish':job.read()['publish']}
-    from revisao import pending_targeted, prepare
+    from revisao import pending_targeted, prepare, revision_request, revision_message
     existing=job.read()
     if existing.get('revision_job'):
         return run(Job(job.root,existing['revision_job']),resume=True)
@@ -803,6 +806,14 @@ def run(job,dry_run=False,resume=False):
         return revise(job,prepare)
     with exclusive(job.root):
         data=job.read()
+        if resume and data['status']=='blocked':
+            request=revision_request(job,data)
+            cached=job.phase('review')/'review.json'
+            if (request and request[0]=='review' and not pending_targeted(job,data)
+                    and cached.is_file() and read_json(cached)==request[1]):
+                data['stages']['review']['error']=revision_message(data,request[1])
+                job.save(data)
+                return status(job)
         if data.get('file') and 'credits_deferred' not in data and data['stages'].get('source',{}).get('status')!='done':
             data['credits_deferred']=True
         if resume and job.cancel.exists(): job.cancel.unlink()
@@ -870,7 +881,7 @@ def run(job,dry_run=False,resume=False):
                  'editorial':editorial_metrics,'totals':totals if known else None,'cli_invocations':len(editorial_metrics),
                  'model_responses':None,'cost':None}
         save_json(job.control/'metrics.json',metrics)
-    if pending_targeted(job,job.read()):
+    if pending_targeted(job,job.read()) and not job.cancel.exists():
         return revise(job,prepare)
     return status(job)
 

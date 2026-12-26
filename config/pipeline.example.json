@@ -8,7 +8,7 @@
   "render_backend": "resolve_mcp",
   "resolve_editorial": true,
   "resolve_preflight": false,
-  "max_auto_revisions": 1,
+  "max_auto_revisions": 2,
   "whisper_model": "base",
   "whisper_cpu": false,
   "stage_timeout_seconds": 3600,

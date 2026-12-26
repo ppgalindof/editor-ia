@@ -4,8 +4,8 @@ from pathlib import Path
 import math
 
 
-COMPOSITION_REVISION='r3'
-PORTRAIT_COMPOSITION_REVISION='r3'
+COMPOSITION_REVISION='r4'
+PORTRAIT_COMPOSITION_REVISION='r4'
 
 
 def save(path,data):
@@ -97,9 +97,10 @@ def card(comp,base,entry,width,height,origin,limit,text_right=1.0):
     dark=(.055,.05,.045); ivory=(.95,.90,.82); gold=(.85,.67,.39)
     if style!='imagem':
         alpha=edit['shade'] if edit else (.84 if style=='rodape' else .66)
-        long_label=not portrait and style=='destaque' and entry['label'] and end-start>=600
+        opaque=alpha==1
+        long_label=not opaque and not portrait and style=='destaque' and entry['label'] and end-start>=600
         shade=solid(comp,width,height,dark,max(.82,alpha) if long_label else alpha)
-        if style=='rodape': shade.EffectMask=mask_rectangle(comp,(.5,.2),1.1,.4,.025)
+        if style=='rodape' and not opaque: shade.EffectMask=mask_rectangle(comp,(.5,.2),1.1,.4,.025)
         if long_label:
             longest=max((len(row['text'].lstrip('*')) for row in entry['rows']),default=0)
             span=max(min(space,longest*font_size*glyph_width),len(entry['label'])*38*.58)
@@ -108,7 +109,9 @@ def card(comp,base,entry,width,height,origin,limit,text_right=1.0):
             panel_height=215+max(0,len(entry['rows'])-1)*line_step
             shade.EffectMask=mask_rectangle(comp,((left+(span+140)/2)/1920,1-(top+panel_height/2)/1080),
                                             (span+140)/1920,panel_height/1080,.02)
-        layer=merge(comp,base,shade); opacity(comp,layer,start,end,limit,rise,fall); base=layer
+        layer=merge(comp,base,shade)
+        shade_rise,shade_fall=(0,0) if opaque else (rise,fall)
+        opacity(comp,layer,start,end,limit,shade_rise,shade_fall); base=layer
     if entry['label']:
         label=text_node(comp,width,height,entry['label'],x/1920,1-(y-125)/1080,38,gold,reference=True,centered=bool(edit))
         layer=merge(comp,base,label); opacity(comp,layer,start,end,limit,rise,fall); base=layer

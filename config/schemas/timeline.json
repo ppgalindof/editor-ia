@@ -59,7 +59,7 @@
                 "shade": {
                   "type": "number",
                   "minimum": 0,
-                  "maximum": 0.95
+                  "maximum": 1
                 },
                 "fade_in": {
                   "type": "integer",
@@ -146,7 +146,7 @@
                       "shade": {
                         "type": "number",
                         "minimum": 0,
-                        "maximum": 0.95
+                        "maximum": 1
                       },
                       "fade_in": {
                         "type": "integer",

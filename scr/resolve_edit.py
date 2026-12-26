@@ -203,12 +203,14 @@ def editorial_render(job,data,layout,directory,prefix=''):
     if direct and result.is_file():
         plan=read_json(result)
     else:
-        context,images=plan_evidence(layout,plan_dir,include_source_cards=direct)
+        revision_feedback=data.get('revision_feedback')
+        context,images=plan_evidence(layout,plan_dir,include_source_cards=direct or bool(revision_feedback))
+        context['requirements']={'text':'Use shade 1 on non-illustrated cards when the source has competing slides or captions. '
+                                        'Shade 1 fully covers the source for the duration of the card.'}
         if direct:
-            context['requirements']={'render':'This plan will be applied directly at delivery resolution.',
-                                     'text':'Inspect source text under each graphics cue. Keep references legible and avoid competing with embedded captions by choosing position and sufficient shading.'}
-            if data.get('revision_feedback'):
-                context['previous_review_issues']=data['revision_feedback']
+            context['requirements']['render']='This plan will be applied directly at delivery resolution.'
+        if revision_feedback:
+            context['previous_review_issues']=revision_feedback
         plan=ask(job,data,'timeline',plan_dir,context,images)
     if direct:
         render_from_plan(job,data,layout,directory,prefix,plan)

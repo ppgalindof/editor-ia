@@ -21,9 +21,25 @@ def revision_request(job,data):
 
 
 def pending_targeted(job,data):
-    return (data.get('status')=='blocked' and data['config']['editorial_mode']=='codex' and not data.get('reuse_name')
-            and data.get('revision_count',0)<data['config'].get('max_auto_revisions',1)
+    return (data.get('status')=='blocked' and automatic_revision_available(data)
             and revision_request(job,data) is not None)
+
+
+def automatic_revision_available(data):
+    config=data['config']
+    return (config['editorial_mode']=='codex' and not data.get('reuse_name')
+            and data.get('revision_count',0)<config.get('max_auto_revisions',2))
+
+
+def revision_message(data,review):
+    if automatic_revision_available(data):
+        return 'Correção localizada encaminhada ao Codex.'
+    limit=data['config'].get('max_auto_revisions',2)
+    reason=('Limite de correções automáticas atingido' if data['config']['editorial_mode']=='codex'
+            and not data.get('reuse_name') and data.get('revision_count',0)>=limit else 'Correção depende de intervenção')
+    issue=next(iter(review.get('issues',[])),'Consulte o parecer editorial.')
+    return f'{reason}. {issue}'
+
 
 def validate_revision_selection(segments, corrected):
     # Adjacent cuts that already cover a continuous source range can be
@@ -78,7 +94,15 @@ def prepare(job,data):
              'metadata':read_json(f/'publicacao.local.json'),'segments':segments,'blocks':selected_blocks,'candidates':candidates,
              'requirements':{'long_max_seconds':600,'short_required':'shorts' in data['formats'],'short_max_seconds':59.8,
                              'thumbnail_preference':'Use the historico template modeled after King of the Jews, with a distinct licensed image or clear source frame.'}}
-    evidence=[Path(p) for p in preview_images] if stage=='render' else [f/'qa-mosaic.working.jpg',job.cover(data)]
+    if stage=='render':
+        evidence=[Path(p) for p in preview_images]
+    else:
+        qa=read_json(f/'validacao.local.json')
+        samples=[f/sample['image'] for sample in qa.get('review_samples',[])]
+        evidence=[*(samples or [f/'qa-mosaic.working.jpg']),job.cover(data)]
+        for short in read_json(f/'shorts-result.local.json'):
+            evidence.append(Path(short['preview']))
+            if short.get('cover'): evidence.append(job.root/short['cover'])
     images=[*evidence,*mosaics]
     proposal=editorial(job,'revision',context,settings,images)
     rows=transcript(f); video,_,duration=probe(f/'source.mp4'); fps=Fraction(video['avg_frame_rate'])
@@ -123,5 +147,17 @@ def prepare(job,data):
                            ('creative',{'direction':direction,'metadata':proposal['metadata']})]:
         target=child.phase(phase); target.mkdir(exist_ok=True)
         if not (target/f'{phase}.json').exists(): save_json(target/f'{phase}.json',decision)
+    cover_times=f/'short-cover-times.local.json'
+    if cover_times.is_file() and not (child.folder/'short-cover-times.local.json').exists():
+        chosen_times=read_json(cover_times)
+        candidates_before=short_candidates(rows,selection,segments,duration)
+        corrected=resolve_selection(rows,proposal['selection'],duration)
+        candidates_after=short_candidates(rows,proposal['selection'],corrected,duration)
+        times={str(i):chosen_times[str(i)] for i,(before,after) in enumerate(zip(candidates_before,candidates_after),1)
+               if str(i) in chosen_times
+               and (before['start'],before['end'])==(after['start'],after['end'])}
+        if times:
+            child.folder.mkdir(exist_ok=True)
+            save_json(child.folder/'short-cover-times.local.json',times)
     data['revision_job']=identifier; job.save(data)
     return child

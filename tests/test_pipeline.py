@@ -271,7 +271,7 @@ class PipelineTests(unittest.TestCase):
     def test_codex_recovery_can_apply_one_more_preview_and_keeps_publication_gated(self):
         from resolve_native import COMPOSITION_REVISION
 
-        enqueue(self.root,'job','Job',from_id='old',publish=True)
+        enqueue(self.root,'job','Job',from_id='old',publish=True,settings=dict(config(),max_auto_revisions=1))
         job=Job(self.root,'job')
         review=job.phase(f'timeline-review-{COMPOSITION_REVISION}-02')
         review.mkdir()
@@ -414,6 +414,45 @@ class PipelineTests(unittest.TestCase):
                         [segment(24,34),segment(33,38)]):
             with self.assertRaises(ValueError):
                 validate_revision_selection(original,invalid)
+
+    def test_worker_follows_two_editorial_revisions_without_replaying_final_block(self):
+        settings=dict(config(),editorial_mode='codex')
+        self.assertEqual(settings['max_auto_revisions'],2)
+        versions=[Job(self.root,identifier) for identifier in ('original','v2','v3')]
+        for count,job in enumerate(versions):
+            enqueue(self.root,job.id,job.id,from_id='source',settings=settings)
+            data=job.read()
+            data['revision_count']=count
+            job.save(data)
+        review={'decision':'targeted_revision','issues':['Corrigir os cartões bíblicos.'],'limitations':[]}
+
+        def stage(job,name,timeout,attempt):
+            if name=='review':
+                job.folder.mkdir(parents=True)
+                save_json(job.folder/'review.local.json',review)
+                job.phase('review').mkdir()
+                save_json(job.phase('review')/'review.json',review)
+                return {'status':'blocked'}
+            return {'status':'done'}
+
+        def prepare(job,data):
+            successor=versions[data['revision_count']+1]
+            data['revision_job']=successor.id
+            job.save(data)
+            return successor
+
+        with patch('pipeline.child',side_effect=stage) as child, \
+             patch('pipeline.stage_outputs',return_value={}),patch('pipeline.output_files',return_value=[]), \
+             patch('revisao.prepare',side_effect=prepare) as handoff,patch('recovery.diagnose') as diagnose:
+            first=run(versions[0])
+            calls=child.call_count
+            resumed=run(versions[0],resume=True)
+            self.assertEqual(child.call_count,calls)
+        self.assertEqual(handoff.call_count,2)
+        diagnose.assert_not_called()
+        self.assertEqual((first['id'],resumed['id'],resumed['next']),('v3','v3','review'))
+        self.assertIn('Limite de correções automáticas',resumed['stages']['review']['error'])
+        self.assertIn(review['issues'][0],resumed['stages']['review']['error'])
 
     def test_selection_handles_do_not_include_adjacent_words(self):
         rows=[[[0.0,1.0,' Previous'],[1.0,1.5,' Trust'],[1.5,2.0,' God'],[2.0,3.0,' Next']]]
