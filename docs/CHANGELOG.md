@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Orçamento editorial opcional
+
+- O teto local de tokens fica desativado por padrão para a produção e para as correções. A medição de consumo, os tempos limite e a aprovação antes da publicação continuam ativos.
+
 ## Render direto e revisão da entrega
 
 - Em novos jobs, o Python monta e exporta o plano do Codex pela API local do Resolve. O vídeo principal e o Short passam por uma revisão editorial conjunta dos arquivos finais antes do agendamento. As prévias intermediárias ficam disponíveis por configuração.

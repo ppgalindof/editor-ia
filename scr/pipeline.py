@@ -51,9 +51,10 @@ def config(overrides=None):
             raise ValueError('Configuração contém campos desconhecidos.')
         result.update(extra)
     if result['editorial_mode'] not in ('manual','codex') or any(type(result[k]) is not int or result[k]<=0 for k in
-            ('stage_timeout_seconds','render_stall_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars',
-             'max_auxiliary_tokens','max_revision_auxiliary_tokens')):
+            ('stage_timeout_seconds','render_stall_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars')):
         raise ValueError('Configuração de pipeline inválida.')
+    if any(type(result[k]) is not int or result[k]<0 for k in ('max_auxiliary_tokens','max_revision_auxiliary_tokens')):
+        raise ValueError('O limite editorial deve ser zero ou um inteiro positivo.')
     if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial','resolve_preflight')):
         raise ValueError('Configuração booleana inválida.')
     if result['render_backend'] not in ('resolve_mcp','ffmpeg') or type(result['max_auto_revisions']) is not int or not 0<=result['max_auto_revisions']<=2:
@@ -158,22 +159,26 @@ def revision_preparation_tokens(job):
 
 
 def editorial_budget(job,cfg,preparing_revision=False):
+    production_limit=cfg['max_auxiliary_tokens']
+    revision_limit=cfg.get('max_revision_auxiliary_tokens',production_limit)
     if preparing_revision:
-        spent=revision_preparation_tokens(job)
-        if spent>=cfg['max_revision_auxiliary_tokens']:
+        if revision_limit and revision_preparation_tokens(job)>=revision_limit:
             raise Pending('Orçamento da correção editorial atingido; forneça decisão manual ou revise a configuração.')
         return
-
+    if not (production_limit or revision_limit):
+        return
     data=job.read()
+    revised=bool(data.get('revision_parent'))
+    limit=revision_limit if revised else production_limit
+    if not limit:
+        return
     spent=sum(read_json(path).get('auxiliary',0) for path in job.control.glob('*/*.metrics.json')
               if path.parent.name not in ('revision','revision-repair'))
-    if data.get('revision_parent'):
+    if revised:
         spent+=data.get('revision_preparation_tokens',0)
-        limit=cfg.get('max_revision_auxiliary_tokens',cfg['max_auxiliary_tokens'])
-        if spent>=limit:
-            raise Pending('Orçamento da versão corrigida atingido; forneça decisão manual ou revise a configuração.')
-    elif spent>=cfg['max_auxiliary_tokens']:
-        raise Pending('Orçamento editorial auxiliar atingido; forneça decisão manual ou revise a configuração.')
+    if spent>=limit:
+        budget='da versão corrigida' if revised else 'editorial auxiliar'
+        raise Pending(f'Orçamento {budget} atingido; forneça decisão manual ou revise a configuração.')
 
 
 def editorial(job,phase,context,cfg,images=()):
@@ -368,9 +373,10 @@ def run_stage(job,stage,data):
     f=job.folder; cfg=data['config']; f.mkdir(parents=True,exist_ok=True)
     recovery_previews=int(data.get('stages',{}).get(stage,{}).get('extra_preview',0))
     if recovery_previews:
-        reserve=cfg.get('max_revision_auxiliary_tokens',220000)
+        limit=cfg['max_auxiliary_tokens']
+        reserve=cfg.get('max_revision_auxiliary_tokens',limit)
         cfg=dict(cfg,max_auto_revisions=cfg.get('max_auto_revisions',1)+recovery_previews,
-                 max_auxiliary_tokens=cfg['max_auxiliary_tokens']+reserve,
+                 max_auxiliary_tokens=limit+reserve if limit and reserve else 0,
                  max_revision_auxiliary_tokens=reserve*2)
         data=dict(data,config=cfg)
     original=job.root/'midia'/data['from_id'] if data.get('from_id') else None

@@ -75,6 +75,11 @@ class PipelineTests(unittest.TestCase):
         save_json(revised.phase('review')/'review-01.metrics.json',{'auxiliary':1})
         with self.assertRaisesRegex(Pending,'Orçamento da versão corrigida'):
             editorial_budget(revised,settings)
+        unlimited=config()
+        self.assertEqual((unlimited['max_auxiliary_tokens'],unlimited['max_revision_auxiliary_tokens']),(0,0))
+        editorial_budget(original,unlimited)
+        editorial_budget(original,unlimited,preparing_revision=True)
+        editorial_budget(revised,unlimited)
 
     def test_resolve_short_keeps_only_the_final_export_in_the_shorts_folder(self):
         from pipeline import finalize_resolve_short
