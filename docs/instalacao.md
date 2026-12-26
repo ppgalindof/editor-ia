@@ -76,6 +76,7 @@ Um clone novo basta para continuar o desenvolvimento ou iniciar um job. Para mig
 | `exports/`, `shorts/`, `thumbnails/` e `metadados/` | Entregas finais, capas e textos. |
 | `.local/pipeline/jobs/` e `.local/pipeline-config.json` | Fila, decisões e checkpoints. Confira os caminhos registrados no job antes de retomá-lo. |
 | `.local/acervo.sqlite3` | Catálogo. Copie junto os arquivos cadastrados, preservando seus caminhos relativos ao repositório. |
+| `.local/arquivo-historico/` | Opcional. Guarde aqui os arquivos locais das primeiras edições, como os conteúdos de `edicao/`, `english/`, `entrega/` e `motion graphics/`. |
 | `.local/youtube/` | Registros de publicação e token. Guarde o backup em local privado. Autorize novamente no computador novo e reconcilie os registros antes de retomar um envio. |
 | Biblioteca de projetos do Resolve | Exporte os projetos ou faça backup da biblioteca. Importe os projetos e religue a mídia se o caminho mudou. |
 
