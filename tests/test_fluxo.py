@@ -5,7 +5,6 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
-import shutil
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -144,8 +143,6 @@ class Flow(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1', 'Requer NVENC, NumPy e FFmpeg')
     def test_interrupt_and_resume(self):
-        Path('edicao').mkdir()
-        shutil.copy(ROOT/'edicao/titulos.ass','edicao')
         command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30',
                 '-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','10',
                 '-c:v','libx264','-preset','ultrafast','-c:a','aac',self.folder/'source.mp4')
@@ -203,7 +200,7 @@ class Flow(unittest.TestCase):
                 '-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','3',
                 '-c:v','libx264','-preset','ultrafast','-c:a','aac',source)
         ass = self.folder/'shorts.working.ass'
-        header = (ROOT/'edicao/titulos.ass').read_text(encoding='utf8').split('[Events]')[0]
+        header = (ROOT/'config/templates/titulos.ass').read_text(encoding='utf8')
         header = header.replace('PlayResX: 1920','PlayResX: 1080').replace('PlayResY: 1080','PlayResY: 1920')
         ass.write_text(header + '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
                        'Dialogue: 0,0:00:00.20,0:00:01.20,Titulo,,0,0,0,,{\\an5\\pos(540,870)}Faith\n', encoding='utf8')

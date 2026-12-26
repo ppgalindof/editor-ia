@@ -6,7 +6,9 @@ Para novas produções, `EditorIA.exe` ou `./scr/pipeline.ps1` coordenam o fluxo
 
 ## Instalação
 
-Use Python 3.11 ou mais recente, curl, FFmpeg e FFprobe. Para a transcrição e a montagem instale `faster-whisper` e `numpy` no ambiente Python. O modelo Whisper `base` precisa estar no cache local ou ser indicado por caminho com `--modelo`. Use `--cpu` na transcrição sem CUDA. A montagem integrada exige uma GPU com NVENC e FFmpeg com libass. O lançador PowerShell usa o ambiente do projeto vizinho `../transcritor` quando disponível. Para outro ambiente defina `$env:EDITOR_PYTHON` com o executável. Com as dependências no PATH, `python scr/editor.py` aceita os mesmos argumentos do lançador.
+Para configurar um clone novo, siga o [guia de instalação e migração](instalacao.md).
+
+Use Python 3.11 ou mais recente, curl, FFmpeg e FFprobe. Para a transcrição e a montagem instale `faster-whisper` e `numpy` no ambiente Python. O modelo Whisper `base` precisa estar no cache local ou ser indicado por caminho com `--modelo`. Use `--cpu` na transcrição sem CUDA. A montagem integrada exige uma GPU com NVENC e FFmpeg com libass. O lançador PowerShell também usa o ambiente do projeto vizinho `../transcritor` quando disponível. Para outro ambiente defina `$env:EDITOR_PYTHON` com o executável. Com as dependências no PATH, `python scr/editor.py` aceita os mesmos argumentos do lançador.
 
 ## SermonAudio
 
@@ -67,7 +69,7 @@ Crie `midia/tema/plano.txt` em UTF-8 com tempos em segundos da fonte. O exemplo 
 - `+imagem` usa a mesma estrutura de tempos e linhas dos demais cartões. Deve estar inteiramente dentro de um único `@` do mesmo corte. A imagem é enquadrada no lado direito e fundida a um fundo escuro à esquerda. As frases em marfim e dourado são reveladas por cláusula no ritmo da voz e dissolvem junto com a imagem. Use a origem da arte ou uma imagem cujo assunto fique bem no recorte à direita. Prefira frases curtas de até aproximadamente 30 caracteres por linha e confira a prévia.
 - `+verso` ou `+` revela cláusulas em sequência. `+destaque` usa escala e `+rodape` entra lateralmente sobre uma faixa. Depois dos tempos vêm tamanho de fonte e rótulo opcional. Cada barra separa uma linha, com tempo de entrada e texto. O asterisco destaca a linha.
 - `auto` usa o início de uma frase única na transcrição dentro do cartão. Se houver zero ou várias ocorrências, ajuste o intervalo ou informe o tempo manual. O alinhamento não verifica traduções bíblicas. Confira o texto, a referência, a duração e as margens.
-- [Plano da última edição](../midia/hallowed-be-thy-name/plano.txt) e [notas das imagens](../midia/hallowed-be-thy-name/Edit-notes.md). Para reproduzir a montagem obtenha a fonte e reconstitua a imagem de domínio público indicada nas notas.
+- [Plano da última edição](../exemplos/midia/hallowed-be-thy-name/plano.txt) e [notas das imagens](../exemplos/midia/hallowed-be-thy-name/Edit-notes.md). Para reproduzir a montagem obtenha a fonte e reconstitua a imagem de domínio público indicada nas notas.
 
 Exemplo do estilo aprovado para *What Is True Repentance?*, de Joel Beeke, com a obra de Jusepe de Ribera, *The Tears of Saint Peter* (ca. 1612–13, domínio público, [Metropolitan Museum of Art](https://commons.wikimedia.org/wiki/File:The_Tears_of_Saint_Peter_MET_DP286357.jpg)). Use a obra original na pasta de produção.
 
@@ -98,7 +100,7 @@ O editor codifica os capítulos com o perfil final e tenta copiar o vídeo ao ju
 
 O modelo mantém a taxa de 30 ou 29,97 fps (30000/1001) da fonte e renderiza 1080p quando a fonte tem pelo menos 1080 linhas, ou 720p nos demais casos compatíveis. A timeline registra a resolução de saída e indica NTSC quando a taxa é fracionária. A validação confere a resolução e compara a taxa de quadros como razão exata.
 
-Para rever um export use `validar exports/Nome-Ingles.mp4`. A prévia reúne até 16 tempos da montagem em `midia/tema/previa.working.jpg`. Confira voz, cortes, gráficos, sincronismo e os [modelos de capa](../thumbnails/README.md). Na produção completa, siga para a [programação no YouTube](youtube.md) após essa revisão. Comandos de renderização isolados terminam na entrega local.
+Para rever um export use `validar exports/Nome-Ingles.mp4`. A prévia reúne até 16 tempos da montagem em `midia/tema/previa.working.jpg`. Confira voz, cortes, gráficos, sincronismo e os [modelos de capa](referencias/capas.md). Na produção completa, siga para a [programação no YouTube](youtube.md) após essa revisão. Comandos de renderização isolados terminam na entrega local.
 
 ## Short após agendamento
 
@@ -127,7 +129,7 @@ Os scripts em `scr/receitas/` documentam decisões específicas e dependem dos r
 
 ### What Did Moses See?
 
-Receita da pregação de Johnathan Brown sobre João 1:18, com corte final em inglês de 2min07s. Veja [notas de edição](../english/Edit-notes.md), [roteiro](../edicao/roteiro.md) e [fontes](../edicao/fontes.md).
+Receita da pregação de Johnathan Brown sobre João 1:18, com corte final em inglês de 2min07s. Veja [notas de edição](../exemplos/english/Edit-notes.md), [roteiro](../exemplos/edicao/roteiro.md) e [fontes](../exemplos/edicao/fontes.md).
 
 - `montagem.py` gera os clipes e a transcrição a partir da gravação do pregador, identificada pelo ID no nome do arquivo em Downloads, e de `edicao/palavras.jsonl`.
 - `finalizar.py` gera a primeira versão e a trilha instrumental.
@@ -137,9 +139,9 @@ Execute os scripts na raiz com os insumos originais disponíveis. O resultado de
 
 ### Why the Church Prays Together
 
-Receita da pregação *Corporate Prayer*, de Jeffrey Homstad, Grace Bible Church of Conway, em 16 de dezembro de 2026, com corte de 6min45s. [Fonte da pregação](https://www.sermonaudio.com/sermons/121726053525542) · [Notas de edição](../midia/corporate-prayer/Edit-notes.md).
+Receita da pregação *Corporate Prayer*, de Jeffrey Homstad, Grace Bible Church of Conway, em 16 de dezembro de 2026, com corte de 6min45s. [Fonte da pregação](https://www.sermonaudio.com/sermons/121726053525542) · [Notas de edição](../exemplos/midia/corporate-prayer/Edit-notes.md).
 
-- `corporate_prayer.py` usa `midia/corporate-prayer/source.mp4`, `transcript.jsonl`, as duas ilustrações na pasta e a referência de luz cadastrada em `motion graphics/fontes.json`. Gera capítulos renderizados, trilha, vídeo final, thumbnail e dados de edição.
+- `corporate_prayer.py` usa `midia/corporate-prayer/source.mp4`, `transcript.jsonl`, as duas ilustrações na pasta e a referência de luz cadastrada em [catálogo de motion graphics](referencias/motion-graphics/fontes.json). Gera capítulos renderizados, trilha, vídeo final, thumbnail e dados de edição.
 - `corporate_prayer_timeline.py` usa os capítulos e a trilha para gerar o XML de timeline compatível.
 
 

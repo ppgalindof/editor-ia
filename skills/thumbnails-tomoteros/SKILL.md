@@ -17,6 +17,6 @@ Prefira o rosto do pregador quando estiver nítido e expressivo. Caso contrário
 ./scr/render-thumbnail.ps1 -Modelo historico -Imagem thumbnails/Is-Good-Good-Enough/millais-original.jpg -Chamada @('GOOD','ENOUGH','FOR GOD?') -Contexto 'LUKE 18:9–14' -Saida thumbnails/Is-Good-Good-Enough/Is-Good-Good-Enough-thumbnail.jpg
 ```
 
-Ajuste `-FocoX`, `-FocoY` e `-Zoom`. Verifique o JPEG 1920×1080 a 160×90. Guarde a imagem de origem, a capa final e os créditos em `thumbnails/<Nome>/`, com nome correspondente ao MP4. Copie a capa final também para `exports/<Nome>-thumbnail.jpg` quando for uma edição de vídeo. Guarde variantes A/B com nomes distintos. Consulte `thumbnails/README.md`.
+Ajuste `-FocoX`, `-FocoY` e `-Zoom`. Verifique o JPEG 1920×1080 a 160×90. Guarde a imagem de origem, a capa final e os créditos em `thumbnails/<Nome>/`, com nome correspondente ao MP4. Copie a capa final também para `exports/<Nome>-thumbnail.jpg` quando for uma edição de vídeo. Guarde variantes A/B com nomes distintos. Consulte `docs/referencias/capas.md`.
 
 `-Contexto` é opcional e deve conter uma referência bíblica ou rótulo curto. O renderizador reduz a fonte dentro do limite de leitura e omite um contexto longo demais, permitindo concluir a capa com a chamada principal.

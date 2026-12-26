@@ -315,6 +315,10 @@ class PipelineTests(unittest.TestCase):
         diagnose.assert_not_called()
 
     def test_publish_gate_and_cancellation(self):
+        self.enterContext(patch('pipeline.ROOT',self.root))
+        youtube_python=self.root/'.local/youtube-env/Scripts/python.exe'
+        youtube_python.parent.mkdir(parents=True)
+        youtube_python.touch()
         enqueue(self.root,'job','Job',from_id='old',publish=True)
         job=Job(self.root,'job'); job.folder.mkdir(parents=True)
         with patch('pipeline.command') as call:
@@ -397,8 +401,7 @@ class PipelineTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
     def test_full_local_reuse_fixture(self):
         with chdir(self.root):
-            f=Path('midia/old'); f.mkdir(parents=True); Path('exports').mkdir(); Path('edicao').mkdir()
-            shutil.copy(ROOT/'edicao/titulos.ass','edicao')
+            f=Path('midia/old'); f.mkdir(parents=True); Path('exports').mkdir()
             command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','5','-c:v','libx264','-preset','ultrafast','-c:a','aac',f/'source.mp4')
             command('ffmpeg','-v','error','-f','lavfi','-i','color=size=1920x1080:color=black','-frames:v','1','exports/Old-thumbnail.jpg')
             save_json(f/'creditos.json',dict(title='Example',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))
@@ -420,7 +423,6 @@ class PipelineTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('EDITOR_INTEGRATION')=='1','Requer FFmpeg e NVENC')
     def test_structured_fixture_from_local_file(self):
         with chdir(self.root):
-            Path('edicao').mkdir(); shutil.copy(ROOT/'edicao/titulos.ass','edicao')
             command('ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x360:rate=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','5','-c:v','libx264','-preset','ultrafast','-c:a','aac','test.mp4')
             command('ffmpeg','-v','error','-f','lavfi','-i','color=size=640x480:color=blue','-frames:v','1','art.jpg')
             save_json(Path('credits.json'),dict(title='Fixture',preacher='Speaker',church='Church',preached='2026',source='https://example.org'))

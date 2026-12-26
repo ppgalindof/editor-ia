@@ -1,13 +1,20 @@
-# Gera o executável local, usando PyInstaller do ambiente existente.
+# Gera o executável local com o PyInstaller do Python de produção.
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $base=Join-Path $root '..\transcritor'
 $python=$env:EDITOR_PYTHON
-if (!$python) { $python=Join-Path $base '.local\Python313\python.exe' }
+if (!$python) {
+    $python=Join-Path $base '.local\Python313\python.exe'
+    if (!(Test-Path -LiteralPath $python)) { $python='python' }
+}
 $previous=$env:PYTHONPATH
+$previousPath=$env:Path
 $cache=$env:PYINSTALLER_CONFIG_DIR
 try {
-    if (!$env:EDITOR_PYTHON) { $env:PYTHONPATH="$base\.venv\Lib\site-packages;$previous" }
+    if (!$env:EDITOR_PYTHON -and $python -ne 'python') {
+        $env:PYTHONPATH="$base\.venv\Lib\site-packages;$previous"
+        $env:Path="$base\cuda;$previousPath"
+    }
     $env:PYINSTALLER_CONFIG_DIR=Join-Path $root '.local/pyinstaller-cache'
     $icon=Join-Path $PSScriptRoot 'editor-ia.ico'
     & $python -m PyInstaller --noconfirm --onefile --windowed --name EditorIA --icon $icon --add-data "${icon}:." --distpath $root --workpath "$root/.local/launcher-build" --specpath "$root/.local/launcher-build" "$PSScriptRoot/launcher.py"
@@ -18,5 +25,6 @@ try {
     Get-Content -LiteralPath $test
 } finally {
     $env:PYTHONPATH=$previous
+    $env:Path=$previousPath
     $env:PYINSTALLER_CONFIG_DIR=$cache
 }

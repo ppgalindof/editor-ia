@@ -1,78 +1,36 @@
-# Editor IA — Tomoteros
+# Editor IA · Tomoteros
 
-Fluxo assistido por IA para transformar pregações cristãs em cortes audiovisuais em inglês para YouTube. Integra análise da gravação, seleção narrativa, transcrição com timestamps, ilustração bíblica, motion graphics, mixagem, thumbnail e metadados de publicação.
+Aplicativo Windows para editar pregações em inglês. Recebe um arquivo local ou link do SermonAudio e prepara o vídeo principal, um Short de até 60 segundos, capas e metadados. O Python coordena a fila e a validação. O Codex toma as decisões editoriais e aplica a montagem no DaVinci Resolve Studio via MCP.
 
-## Como usar
-
-Abra `EditorIA.exe` na raiz para informar um link do SermonAudio ou arquivo local e iniciar o worker Python. O Codex planeja a edição e aplica os cortes, gráficos, transições e mixagem no DaVinci Resolve Studio via MCP. O Resolve renderiza o vídeo principal e o Short diretamente na resolução de entrega. O Python valida os arquivos e, quando autorizado, agenda a publicação. [Operação local](docs/operacao-producao.md) descreve a configuração editorial, permissões, contratos e comandos de terminal.
-
-Abra este projeto no Codex e informe o link de uma pregação ou o caminho do vídeo local. [AGENTS.md](AGENTS.md) encaminha o pedido para as skills necessárias.
-
-- [`tomoteros`](skills/tomoteros/SKILL.md) — coordenação da edição completa até o agendamento e oferta de Short.
-- [`editar-pregacoes`](skills/editar-pregacoes/SKILL.md) — seleção, montagem e controle de qualidade.
-- [`recursos-visuais`](skills/recursos-visuais/SKILL.md) — imagens licenciadas, versículos e motion graphics.
-- [`thumbnails-tomoteros`](skills/thumbnails-tomoteros/SKILL.md) — capas com retrato do pregador, cenas bíblicas e composições históricas.
-- [`publicar-youtube`](skills/publicar-youtube/SKILL.md) — metadados, consulta da agenda, upload privado, capa e programação.
-- [`shorts`](skills/shorts/SKILL.md) — edição vertical em inglês de até 60 segundos a partir de uma pregação finalizada.
-
-As skills também podem ser instaladas no diretório pessoal de skills do Codex. No Windows, copie cada pasta de `skills/` para `$env:USERPROFILE/.codex/skills/` (ou para `$env:CODEX_HOME/skills/`, se a variável estiver configurada). Ao atualizar uma instalação, confira a versão existente antes de substituir arquivos locais.
-
-## Fluxo de produção
-
-1. Obter a gravação pela opção de download disponibilizada pela fonte e confirmar os créditos.
-2. Transcrever e analisar a pregação integral, mapeando fala, argumentos, referências bíblicas e timestamps.
-3. Selecionar um corte coerente de 5 a 10 minutos, quando a mensagem sustentar essa duração.
-4. Criar a montagem, ilustrar as falas com imagens novas e zoom suave, revelar as palavras pronunciadas sobre as cenas com motion graphics e tratar cor e áudio.
-5. Gerar thumbnail em inglês, projeto/timeline editável e demais materiais de produção.
-6. Renderizar e validar o MP4 e conferir a capa em `exports/`.
-7. Após a [configuração do canal](docs/youtube.md), o fluxo completo agenda a nova edição para o primeiro dia livre a partir de amanhã, às **18h de Brasília**, inclusive fins de semana. Entregar no chat título, descrição, hashtags, tags e o resultado da programação.
-8. A edição completa inclui um Short vertical de até 1 minuto. Com publicação habilitada, agendar os dois vídeos para o mesmo horário.
-
-Para revisar antes de enviar, peça uma entrega local. Edições passadas, revisões e renders manuais ficam locais. A automação é acionada por edição concluída e o próprio YouTube cuida da publicação no horário programado.
-
-Os textos públicos são preparados em inglês. A descrição inclui pregador, igreja, título original da pregação, data em que foi pregada e link da fonte.
-
-## Início rápido
-
-Execute na raiz em PowerShell. Use uma pasta por pregação. Para uma fonte local, coloque o arquivo em `midia/tema/source.mp4`. Para SermonAudio, acrescente `--url` e o link da pregação ao primeiro `retomar`.
+## Começar em outro computador
 
 ```powershell
-./scr/editor.ps1 tema retomar
-./scr/editor.ps1 tema ler 0 1200
-# Após a seleção editorial e a criação de midia/tema/plano.txt
-./scr/editor.ps1 tema plano
-./scr/editor.ps1 tema retomar --nome Nome-Ingles
+git clone https://github.com/ppgalindof/editor-ia.git
+cd editor-ia
 ```
 
-A automação salva o progresso, preserva os MP4 existentes e reutiliza os capítulos compatíveis. O modelo integrado gera 1080p para fontes 16:9 SDR de 1080p ou superiores e 720p para as demais fontes compatíveis, preservando a taxa de 30 ou 29,97 fps constantes da fonte. Outras fontes precisam de montagem adequada à sua taxa de quadros.
+Siga o [guia de instalação e migração](docs/instalacao.md) para configurar Python, FFmpeg, Codex e Resolve, gerar o `EditorIA.exe` ou executar a interface pelo Python. O mesmo guia explica como transportar os arquivos de produções em andamento.
 
-[Instalação e manual do fluxo](docs/fluxo.md) · [Guia de estilo](docs/guia-de-estilo.md) · [Modelos de capa](thumbnails/README.md) · [Plano de exemplo](midia/hallowed-be-thy-name/plano.txt)
+Abra o aplicativo, informe a fonte e inicie a produção. Para entregar localmente, desmarque o agendamento. Com publicação habilitada e o canal vinculado, o vídeo principal e o Short são agendados juntos às 18h de Brasília, na primeira data livre a partir de amanhã, inclusive aos fins de semana. Revisões e tarefas isoladas são entregues localmente.
 
-## Estrutura
+## Estrutura do clone
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `AGENTS.md` | Instruções para agentes de edição |
-| `skills/` | Skills reutilizáveis |
-| `docs/` | Manual de produção, guia de estilo e histórico |
-| `scr/` | Editor, importação, catálogo, gráficos, capas e integração YouTube |
-| `scr/receitas/` | Scripts históricos por pregação |
-| `tests/` | Testes de unidade e integração |
-| `thumbnails/` | Modelos, referências e guia de capas |
-| `motion graphics/` | Catálogo de referências, fontes e licenças |
-| `referencias-visuais/` | Ilustrações criadas para o projeto e painel de referências |
-| `edicao/`, `english/`, `entrega/` | Materiais da primeira edição |
-| `midia/` | Mídia de origem, elementos e materiais por pregação |
-| `exports/` | MP4 final e thumbnail prontos para upload |
+| `scr/` | Aplicativo, pipeline, edição, renderização e YouTube. `scr/receitas/` contém scripts históricos. |
+| `config/` | Configuração de exemplo, contratos JSON e template de gráficos. |
+| `docs/` | Instalação, operação, estilo, referências visuais e histórico. |
+| `skills/` | Instruções reutilizáveis para as etapas de edição. |
+| `tests/` | Testes de unidade e integração. |
+| `exemplos/` | Planos, notas, créditos, capas e ilustrações de edições anteriores. |
+| `AGENTS.md` | Fluxo que o Codex segue ao trabalhar neste repositório. |
 
-## Exportação e validação
+O aplicativo cria as pastas de trabalho à medida que precisa delas. Os principais resultados ficam em `exports/`, `shorts/`, `thumbnails/` e `metadados/`. A mídia de cada job fica em `midia/` e os checkpoints em `.local/`. O Git ignora esses caminhos.
 
-O padrão é MP4 H.264 High Profile progressivo, YUV 4:2:0, 16:9, Rec. 709 para SDR, AAC-LC estéreo a 48 kHz e Fast Start. Preserve a taxa de quadros da fonte e escolha o bitrate conforme a resolução. [Recomendações do YouTube](https://support.google.com/youtube/answer/1722171).
+## Manuais
 
-Verifique duração, sincronia, decodificação integral, níveis de áudio, legibilidade dos versículos e créditos. Para thumbnails, use JPEG de 1920 × 1080 e avalie a chamada a 160 × 90.
-
-## Repositório e arquivos de produção
-
-O Git contém código, documentação, skills, templates, ilustrações produzidas para o projeto e catálogos. Os vídeos originais, renders, transcrições integrais, projetos binários, referência visual de terceiros e demais arquivos locais ignorados ficam na instalação de produção. As galerias podem ter prévias indisponíveis em um clone até que os arquivos de origem sejam recuperados pelo catálogo correspondente. Os materiais de terceiros conservam suas próprias condições de uso.
-
-[Histórico de versões](docs/CHANGELOG.md) · [GitHub](https://github.com/ppgalindof/editor-ia).
+- [Operação de produção](docs/operacao-producao.md) para fila, terminal, pendências e retomada.
+- [Editor de tarefas isoladas](docs/fluxo.md) para transcrição, planos, renderização e receitas históricas.
+- [Guia de estilo](docs/guia-de-estilo.md) e [modelos de capa](docs/referencias/capas.md).
+- [Canal e agendamento no YouTube](docs/youtube.md).
+- [Histórico de versões](docs/CHANGELOG.md).

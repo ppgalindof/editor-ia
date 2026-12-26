@@ -234,7 +234,10 @@ def build(folder, name=None, reencode=False):
     media.mkdir(exist_ok=True)
     save = lambda path, text: path.write_text(text, encoding='utf8')
 
-    header = Path('edicao/titulos.ass').read_text(encoding='utf8').split('[Events]')[0] + (
+    template = Path('edicao/titulos.ass')
+    if not template.is_file():
+        template = Path(__file__).resolve().parents[1]/'config/templates/titulos.ass'
+    header = template.read_text(encoding='utf8').split('[Events]')[0] + (
         '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n')
     # Cada revisão conserva os capítulos anteriores. Reutilizar apenas entradas idênticas.
     version = hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes()

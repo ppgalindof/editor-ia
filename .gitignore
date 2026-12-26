@@ -13,31 +13,21 @@
 *.jsonl
 *.part
 *.working.*
-/midia/*/render/
-/midia/*/*.local.json
-/midia/*/*.local.txt
-/midia/*/concat.txt
-/midia/*/*.xml
-/midia/*/thumbnail-160.jpg
-/midia/hallowed-be-thy-name/bloch-sermon.jpg
-/midia/hallowed-be-thy-name/bloch.png
-/exports/*
-/shorts/*
-/metadados/*
-!/exports/.gitkeep
+/midia/
+/target/
+/exports/
+/shorts/
+/thumbnails/
+/metadados/
 /EditorIA.exe
 /EditorIA-Link.exe
-/entrega/capa.jpg
-/edicao/cortes.json
 
-# Acervo externo e amostras com imagem de pregadores
-/motion graphics/*.gif
-/thumbnails/referencias-anexadas.jpg
-/thumbnails/jeffrey-homstad-frame.jpg
-/thumbnails/01-pregador.jpg
-/thumbnails/previews.jpg
-/thumbnails/previews-160.jpg
-/thumbnails/teste-*.jpg
+# Caminhos locais usados pelas receitas históricas
+/edicao/
+/english/
+/entrega/
+/referencias-visuais/
+/motion graphics/
 
 # Arquivos de ambiente local, caches e credenciais
 __pycache__/
@@ -53,6 +43,5 @@ venv/
 client_secret*.json
 credentials.json
 token.json
-/midia/*/*.working.json
 Thumbs.db
 .DS_Store

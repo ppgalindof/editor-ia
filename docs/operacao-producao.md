@@ -6,6 +6,8 @@ O worker valida a duração da seleção, as âncoras e a disposição dos cart�
 
 ## Iniciar pelo executável
 
+Para preparar o ambiente e gerar o executável em um clone novo, siga o [guia de instalação e migração](instalacao.md).
+
 Abra `EditorIA.exe` na raiz do repositório, selecione o MP4 ou cole o link oficial da pregação no SermonAudio e clique em **Iniciar produção**. O Python obtém o vídeo por link quando disponível. Um vídeo local inicia a edição com os créditos em branco. Se o agendamento estiver habilitado, o aplicativo pede título original, pregador, igreja, data e link da fonte ao chegar à publicação. Os créditos também podem ser fornecidos antes, como JSON opcional nas opções avançadas. A opção de publicar depende da decisão editorial aprovada. O padrão de programação do vídeo principal continua às 18h de Brasília na primeira data livre.
 
 Para iniciar a edição local de um arquivo pelo executável sem abrir a interface, execute na raiz:
@@ -29,7 +31,7 @@ Se o percentual de render ficar parado, o worker usa `render_stall_seconds` (300
 
 O aplicativo localiza diretamente o Python do projeto `../transcritor` ou o executável indicado em `EDITOR_PYTHON`. Acrescenta ao ambiente os caminhos locais do FFmpeg e Codex. A geração de capa usa PowerShell 7 quando disponível ou o Windows PowerShell instalado com o sistema. Para identificar uma dependência ausente, o erro indica o nome do executável.
 
-Para novas produções, `render_backend: "resolve_mcp"` e `resolve_editorial: true` são os padrões. O Codex aplica a edição via MCP do DaVinci Resolve Studio e aciona a exportação na resolução de entrega. `render_backend: "ffmpeg"` mantém acesso às receitas anteriores quando solicitado.
+Para novas produções, `render_backend: "resolve_mcp"` e `resolve_editorial: true` são os padrões. O Codex aplica a edição via MCP do DaVinci Resolve Studio. O worker exporta a timeline aprovada pela API local do Resolve. `render_backend: "ffmpeg"` mantém acesso às receitas anteriores quando solicitado.
 
 O worker abre o Resolve localmente quando necessário e acompanha a disponibilidade da API por até `resolve_startup_timeout_seconds` (300 por padrão). O painel identifica esse intervalo como espera local. Se a API permanecer indisponível, abra um projeto no Resolve, confira a mensagem exibida e retome o mesmo job.
 
@@ -47,7 +49,7 @@ Os contratos e quadros de origem ficam em `.local/pipeline/jobs/<id>/timeline/`.
 A API do Fusion verifica a opacidade antes e depois dos intervalos de cada gráfico durante a montagem. O eixo horizontal do contrato indica o centro da coluna de texto.
 
 
-O Short usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. O Codex planeja o foco e o Python renderiza em 1080 × 1920. Reenquadramentos variáveis e montagens ilustradas mais complexas seguem a skill `shorts`. Com publicação habilitada, o Short é agendado no mesmo horário do principal.
+O Short usa a transcrição compartilhada, enquadramento vertical e uma frase introdutória animada. O Codex planeja o foco e o worker exporta em 1080 × 1920 pelo Resolve ou pelo backend legado configurado. Reenquadramentos variáveis e montagens ilustradas mais complexas seguem a skill `shorts`. Com publicação habilitada, o Short é agendado no mesmo horário do principal.
 
 Para reconstruir a interface, execute `./scr/build-launcher.ps1`. Requer PyInstaller e Tkinter no Python existente. O binário e os arquivos intermediários de build ficam locais e não entram no Git.
 
