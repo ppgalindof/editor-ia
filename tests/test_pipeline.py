@@ -17,7 +17,7 @@ from ambiente import production_environment, powershell
 from catalogo import register,search,approved_path
 from editor import command
 from etapa_ia import validate_schema,read_json,usage_from_events,SCHEMAS
-from pipeline import Job,config,enqueue,run,STAGES,run_stage,exclusive,stage_outputs
+from pipeline import Job,config,enqueue,run,STAGES,run_stage,exclusive,stage_outputs,editorial_failure
 from fonte import extract, ingest, save_json
 
 
@@ -295,6 +295,32 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(outcome['stages']['render']['attempts'],2)
         self.assertEqual(outcome['stages']['publish']['attempts'],1)
         self.assertEqual([call.args[-1] for call in diagnose.call_args_list],[['operator','extra_preview'],['operator']])
+
+    def test_codex_spend_cap_blocks_without_calling_codex_for_recovery(self):
+        enqueue(self.root,'job','Job',from_id='old')
+        job=Job(self.root,'job')
+        phase=job.phase('selection')
+        phase.mkdir()
+        events=phase/'selection-01.events.jsonl'
+        message='Codex CLI não concluiu a decisão; consulte o evento local ou forneça JSON manual.'
+        events.write_text(json.dumps({
+            'type':'error',
+            'message':'You hit your spend cap set by the owner of your workspace.'
+        }),encoding='utf8')
+        error=editorial_failure(job,message,set())
+        self.assertIn('Limite de gastos do workspace do Codex atingido',error)
+        self.assertEqual(editorial_failure(job,message,{events}),message)
+
+        with patch('pipeline.child',side_effect=[
+                {'status':'done'}, {'status':'done'}, {'status':'blocked','error':error}]) as child, \
+             patch('pipeline.stage_outputs',return_value={'asset':'hash'}), \
+             patch('pipeline.output_files',return_value=[Path('asset')]), \
+             patch('recovery.diagnose') as diagnose:
+            outcome=run(job)
+        self.assertEqual(outcome['next'],'selection')
+        self.assertEqual(outcome['stages']['selection']['error'],error)
+        self.assertEqual(child.call_count,3)
+        diagnose.assert_not_called()
 
     def test_publish_gate_and_cancellation(self):
         enqueue(self.root,'job','Job',from_id='old',publish=True)

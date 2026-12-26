@@ -736,6 +736,34 @@ def start_background(job):
     return {'id':job.id,'status':'started_in_background','pid':process.pid,'log':str(log)}
 
 
+CODEX_SPEND_CAP='Limite de gastos do workspace do Codex atingido.'
+
+
+def editorial_events(job):
+    return set(job.control.glob('*/*-[0-9]*.events.jsonl'))
+
+
+def editorial_failure(job,error,previous_events):
+    if 'Codex CLI não concluiu a decisão' not in error:
+        return error
+    # Only inspect editorial calls made during this attempt.
+    for path in editorial_events(job)-previous_events:
+        try:
+            with path.open(encoding='utf-8-sig') as stream:
+                for line in stream:
+                    try:
+                        event=json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if (isinstance(event,dict) and event.get('type')=='error'
+                            and 'spend cap' in str(event.get('message','')).casefold()):
+                        return (CODEX_SPEND_CAP+' Peça ao responsável pelo workspace para aumentar o limite. '
+                                'Depois, clique em Retomar job.')
+        except (OSError,UnicodeError):
+            continue
+    return error
+
+
 def recover_stage(job,stage,data,record):
     from recovery import diagnose, preview_adjustment
     from revisao import revision_request
@@ -743,7 +771,7 @@ def recover_stage(job,stage,data,record):
     error=record.get('error','')
     editorial_revision=revision_request(job,data) if stage in ('render','review') else None
     if (record['status'] not in ('failed','blocked','retryable_error') or job.cancel.exists()
-            or error.startswith(('Preencha ','Créditos pendentes para publicar.'))
+            or error.startswith(('Preencha ','Créditos pendentes para publicar.',CODEX_SPEND_CAP))
             or (editorial_revision and editorial_revision[0]==stage)):
         return None
     preview=(not record.get('extra_preview') and preview_adjustment(job,stage,data,error))
@@ -856,10 +884,12 @@ def revise(job,prepare):
         if request is None: return status(job)
         review=data['stages'][request[0]]
         data['status']='running'; review['status']='running'; review['started_at']=stamp(); job.save(data)
+        previous_events=editorial_events(job)
         try:
             child=prepare(job,data)
         except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
-            data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {exc}'); job.save(data)
+            error=editorial_failure(job,str(exc),previous_events)
+            data['status']='blocked'; review.update(status='blocked',error=f'Correção editorial pendente: {error}'); job.save(data)
             return status(job)
         data['status']='blocked'; review.update(status='blocked',error=f'Nova versão criada: {child.id}'); job.save(data)
         if job.cancel.exists():
@@ -940,9 +970,10 @@ def main():
                 run_stage(job,'shorts',data)
             out=read_json(job.folder/'shorts-after.local.json')
         else:
+            previous_events=editorial_events(job)
             try:
                 run_stage(job,args.stage,job.read()); out={'status':'done'}
-            except Pending as exc: out={'status':'blocked','error':str(exc)}
+            except Pending as exc: out={'status':'blocked','error':editorial_failure(job,str(exc),previous_events)}
             except EditorialTimeout as exc: out={'status':'retryable_error','error':str(exc)}
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 message=str(exc)
