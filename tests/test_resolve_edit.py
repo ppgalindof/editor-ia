@@ -86,12 +86,12 @@ class EditorialTimelineTests(unittest.TestCase):
             plan['cuts'][0]['plates']=[]
             with self.assertRaises(Pending): apply_plan(layout,plan)
 
-    def test_revised_preview_is_approved_before_final_mcp_render(self):
+    def test_revised_preview_is_approved_before_final_render(self):
         with TemporaryDirectory() as temp:
             root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
             old_preview=directory/'preview-01.mp4'; old_preview.write_bytes(b'preserved older composition')
             layout,plan=example(directory); corrected=deepcopy(plan); corrected['cuts'][0]['camera_zoom']=1.08
-            settings={'config':dict(config(),max_auto_revisions=1)}
+            settings={'config':dict(config(),max_auto_revisions=1),'stages':{'render':{'extra_preview':1}}}
             actions=[]
             def mcp(job,data,directory,path,action):
                 request=read_json(path); actions.append((action,request))
@@ -105,7 +105,7 @@ class EditorialTimelineTests(unittest.TestCase):
                  patch('resolve_edit.dispatch_checked',side_effect=mcp),patch('resolve_worker.wait_render'), \
                  patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={'duration_seconds':2}):
                 editorial_render(job,settings,layout,directory)
-            self.assertEqual([action for action,_ in actions],['preview','preview','render_approved'])
+            self.assertEqual([action for action,_ in actions],['preview','preview_recovery','render_approved'])
             self.assertNotEqual(actions[0][1]['project'],actions[1][1]['project'])
             self.assertEqual(actions[1][1]['project'],actions[2][1]['project'])
             self.assertEqual(actions[1][1]['cuts'][0]['edit']['camera_zoom'],1.08)

@@ -358,9 +358,10 @@ def finalize_resolve_short(job,data,name,segment,phrase,output):
 
 def run_stage(job,stage,data):
     f=job.folder; cfg=data['config']; f.mkdir(parents=True,exist_ok=True)
-    if data.get('stages',{}).get(stage,{}).get('extra_preview'):
+    recovery_previews=int(data.get('stages',{}).get(stage,{}).get('extra_preview',0))
+    if recovery_previews:
         reserve=cfg.get('max_revision_auxiliary_tokens',220000)
-        cfg=dict(cfg,max_auto_revisions=cfg.get('max_auto_revisions',1)+1,
+        cfg=dict(cfg,max_auto_revisions=cfg.get('max_auto_revisions',1)+recovery_previews,
                  max_auxiliary_tokens=cfg['max_auxiliary_tokens']+reserve,
                  max_revision_auxiliary_tokens=reserve*2)
         data=dict(data,config=cfg)

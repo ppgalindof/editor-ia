@@ -170,7 +170,7 @@ def editorial_render(job,data,layout,directory,prefix=''):
     plan=ask(job,data,'timeline',plan_dir,context,images)
     max_revisions=data['config'].get('max_auto_revisions',1)
     stage='shorts' if layout.get('vertical') else 'render'
-    extra_preview=data.get('stages',{}).get(stage,{}).get('extra_preview')
+    recovery_previews=int(data.get('stages',{}).get(stage,{}).get('extra_preview',0))
     composition_revision=PORTRAIT_COMPOSITION_REVISION if layout.get('vertical') else COMPOSITION_REVISION
     for version in range(max_revisions+1):
         draft=apply_plan(layout,plan)
@@ -194,7 +194,7 @@ def editorial_render(job,data,layout,directory,prefix=''):
             if saved['cuts']!=draft['cuts'] or saved['edit']!=draft['edit']:
                 raise Pending('As decisões de uma prévia existente mudaram; use uma nova versão.')
             draft=saved
-        action='preview_recovery' if extra_preview and version==max_revisions else 'preview'
+        action='preview_recovery' if version>max_revisions-recovery_previews else 'preview'
         record=dispatch_checked(job,data,directory,path,action)
         # A completed file alone is not sufficient while Resolve may still be writing it.
         report=directory/f'{stem}.validated.json'
