@@ -81,6 +81,7 @@ def snapshot(control,state,short_started=None,media=None):
     entries=[]
     stages=state.get('stages',{})
     active_stage=next((stage for stage in STAGES if stages.get(stage,{}).get('status')=='running'),None)
+    diagnosing=next((stage for stage in STAGES if stages.get(stage,{}).get('recovery',{}).get('status')=='running'),None)
     active_start=timestamp(stages.get(active_stage,{}).get('started_at'))
     running=state.get('status')=='running'
     if short_started is not None:
@@ -92,6 +93,11 @@ def snapshot(control,state,short_started=None,media=None):
         entries.append((timestamp(state['created_at']),'Python local','Produção registrada na fila.'))
     for stage in STAGES:
         record=stages.get(stage,{})
+        recovery=record.get('recovery',{})
+        if recovery.get('started_at'):
+            entries.append((timestamp(recovery['started_at']),'Codex',f'{LABELS[stage]}: diagnóstico de recuperação iniciado.'))
+        if recovery.get('finished_at'):
+            entries.append((timestamp(recovery['finished_at']),'Codex',f'{LABELS[stage]}: {recovery["diagnosis"]}'))
         attempts=list(record.get('history',[]))
         if record.get('started_at') and not any(a.get('attempts')==record.get('attempts') for a in attempts):
             attempts.append(record)
@@ -122,6 +128,9 @@ def snapshot(control,state,short_started=None,media=None):
             phase='timeline-review' if 'timeline-review' in directory.name else 'timeline'
             stage='shorts' if directory.name.startswith('short-') else 'render'
             directories.append((directory,phase,stage))
+    for directory in control.glob('recovery-*'):
+        stage=directory.name.split('-')[1]
+        if stage in STAGES: directories.append((directory,'recovery',stage))
     for directory,phase,stage in directories:
         for events in directory.glob('*.events.jsonl'):
             metrics=events.with_name(events.name.replace('.events.jsonl','.metrics.json'))
@@ -130,7 +139,7 @@ def snapshot(control,state,short_started=None,media=None):
                 usage=json.loads(metrics.read_text(encoding='utf-8-sig')) if metrics.exists() else None
             except (OSError,ValueError):
                 continue
-            label=PHASE_LABELS[phase]
+            label=PHASE_LABELS.get(phase,'Diagnóstico de recuperação')
             entries.append((started,'Codex',f'{label}: chamada editorial iniciada.'))
             if usage is None:
                 if running and (active_stage==stage or (phase=='revision' and active_stage=='render')) and started>=active_start-1:
@@ -150,7 +159,9 @@ def snapshot(control,state,short_started=None,media=None):
                 message=f'{label}: finalizada, tokens não informados pela CLI.'
             entries.append((finished,'Codex',message))
 
-    if active_phases:
+    if diagnosing and running:
+        activity=f'Codex — Diagnosticando a etapa de {LABELS[diagnosing]} (tokens em apuração)'
+    elif active_phases:
         activity=f'Codex — {PHASE_LABELS[active_phases[-1]]} (tokens em apuração)'
     elif running:
         activity=f'Python local — {activities.get(active_stage,"Coordenando a fila")} (sem tokens do Codex)'

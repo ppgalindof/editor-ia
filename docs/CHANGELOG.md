@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Diagnóstico de interrupções do pipeline — 2026-12-25
+
+- O worker chama o Codex para diagnosticar falhas e renderizações sem avanço. Um ajuste visual já proposto pela revisão pode receber uma prévia extra. Falhas de envio ficam pendentes para conferência no YouTube Studio.
+
 ## Agendamento conjunto do Short — 2026-12-25
 
 - Nas novas produções com publicação habilitada, o vídeo principal e o Short são agendados na mesma data e hora. O resultado registra os dois links confirmados. Os arquivos intermediários do Short ficam na pasta de trabalho do job.

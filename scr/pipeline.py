@@ -51,7 +51,7 @@ def config(overrides=None):
             raise ValueError('Configuração contém campos desconhecidos.')
         result.update(extra)
     if result['editorial_mode'] not in ('manual','codex') or any(type(result[k]) is not int or result[k]<=0 for k in
-            ('stage_timeout_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars',
+            ('stage_timeout_seconds','render_stall_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars',
              'max_auxiliary_tokens','max_revision_auxiliary_tokens')):
         raise ValueError('Configuração de pipeline inválida.')
     if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial')):
@@ -358,6 +358,12 @@ def finalize_resolve_short(job,data,name,segment,phrase,output):
 
 def run_stage(job,stage,data):
     f=job.folder; cfg=data['config']; f.mkdir(parents=True,exist_ok=True)
+    if data.get('stages',{}).get(stage,{}).get('extra_preview'):
+        reserve=cfg.get('max_revision_auxiliary_tokens',220000)
+        cfg=dict(cfg,max_auto_revisions=cfg.get('max_auto_revisions',1)+1,
+                 max_auxiliary_tokens=cfg['max_auxiliary_tokens']+reserve,
+                 max_revision_auxiliary_tokens=reserve*2)
+        data=dict(data,config=cfg)
     original=job.root/'midia'/data['from_id'] if data.get('from_id') else None
     reuse=data.get('reuse_name')
     if stage=='source':
@@ -617,27 +623,63 @@ def stop_process(proc):
         proc.kill(); proc.wait()
 
 
+def resolve_progress(job,stage,started):
+    directory=job.phase('resolve' if stage=='render' else 'shorts')
+    paths=list(directory.glob('*.progress.json'))
+    if stage=='render': paths.append(job.folder/'progresso.local.json')
+    reports=[]
+    for path in paths:
+        try:
+            updated=path.stat().st_mtime
+            if updated>=started:
+                reports.append((updated,path))
+        except OSError: pass
+    if reports:
+        _,path=max(reports)
+        try:
+            report=read_json(path)
+            if str(report.get('render_status','')).casefold()=='rendering' and type(report.get('percent')) in (int,float):
+                return path,report.get('project'),report['percent']
+        except (OSError,ValueError): pass
+    return None
+
+
 def child(job,stage,timeout,attempt):
     log=job.control/f'{stage}-{attempt}.log'
     result_file=job.control/'stage-result.json'
     if result_file.exists(): result_file.unlink()
     args=[sys.executable,'-B',str(Path(__file__).resolve()),'--root',str(job.root),'_stage','--job',job.id,'--stage',stage]
+    cfg=job.read()['config']
+    watch_resolve=stage in ('render','shorts') and cfg.get('render_backend')=='resolve_mcp'
+    idle_limit=cfg.get('render_stall_seconds',300)
+    wall_start=time.time()
     with log.open('w',encoding='utf8') as output:
         proc=subprocess.Popen(args,cwd=job.root,stdout=output,stderr=subprocess.STDOUT,start_new_session=os.name!='nt')
-        deadline=time.monotonic()+timeout
+        checked=changed=time.monotonic()
+        deadline=checked+timeout
+        last_progress=None
         try:
             while proc.poll() is None:
                 if job.cancel.exists():
                     stop_process(proc)
-                    if stage in ('render','shorts') and job.read()['config'].get('render_backend')=='resolve_mcp':
+                    if watch_resolve:
                         from resolve_worker import stop_owned
                         stop_owned(job)
                     return {'status':'canceled','error':'Cancelado pelo operador.'}
-                if time.monotonic()>deadline:
+                now=time.monotonic()
+                if watch_resolve and now-checked>=2:
+                    progress=resolve_progress(job,stage,wall_start)
+                    if progress!=last_progress:
+                        last_progress=progress; changed=now
+                    checked=now
+                stalled=last_progress is not None and now-changed>=idle_limit
+                if stalled or now>deadline:
                     stop_process(proc)
-                    if stage in ('render','shorts') and job.read()['config'].get('render_backend')=='resolve_mcp':
+                    if watch_resolve:
                         from resolve_worker import stop_owned
                         stop_owned(job)
+                    if stalled:
+                        return {'status':'blocked','error':f'Percentual do Resolve sem avanço por {idle_limit}s.'}
                     return {'status':'retryable_error','error':'Tempo limite da etapa.'}
                 time.sleep(.5)
         except BaseException:
@@ -648,7 +690,7 @@ def child(job,stage,timeout,attempt):
 def status(job):
     data=job.read()
     result={'id':job.id,'name':data['name'],'status':data['status'],'next':next((s for s in STAGES if data['stages'].get(s,{}).get('status')!='done'),None),
-            'stages':{s:{k:r[k] for k in ('status','elapsed','attempts','error') if k in r} for s,r in data['stages'].items()}}
+            'stages':{s:{k:r[k] for k in ('status','elapsed','attempts','error','recovery') if k in r} for s,r in data['stages'].items()}}
     publication=job.folder/'publication-result.local.json'
     if data['status']=='scheduled' and publication.is_file():
         result['publication']=read_json(publication)
@@ -669,6 +711,33 @@ def start_background(job):
         process=subprocess.Popen(args,cwd=job.root,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,
                                  creationflags=flags,start_new_session=os.name!='nt')
     return {'id':job.id,'status':'started_in_background','pid':process.pid,'log':str(log)}
+
+
+def recover_stage(job,stage,data,record):
+    from recovery import diagnose, preview_adjustment
+    from revisao import revision_request
+
+    error=record.get('error','')
+    editorial_revision=revision_request(job,data) if stage in ('render','review') else None
+    if (record['status'] not in ('failed','blocked','retryable_error') or job.cancel.exists()
+            or error.startswith(('Preencha ','Créditos pendentes para publicar.'))
+            or (editorial_revision and editorial_revision[0]==stage)):
+        return None
+    preview=(not record.get('extra_preview') and preview_adjustment(job,stage,data,error))
+    retry=(stage!='publish' and not error.startswith(('Percentual do Resolve','A prévia requer intervenção:')))
+    actions=['operator']
+    if preview: actions.append('extra_preview')
+    elif retry: actions.append('retry')
+    record['recovery']={'status':'running','started_at':stamp()}
+    job.save(data)
+    try:
+        result=diagnose(job,stage,data,record,actions)
+        record['recovery'].update(status='done',finished_at=stamp(),**result)
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        record['recovery'].update(status='failed',finished_at=stamp(),diagnosis=str(exc)[:300])
+        result=None
+    job.save(data)
+    return result['action'] if result else None
 
 
 def run(job,dry_run=False,resume=False):
@@ -700,14 +769,18 @@ def run(job,dry_run=False,resume=False):
                 data['status']='blocked'; job.save(data); break
             previous_artifacts=record.get('artifacts')
             attempts=data['config']['max_attempts']
-            for turn in range(attempts):
+            diagnosed=False
+            for turn in range(attempts+1):
                 if job.cancel.exists():
                     record.update(status='canceled',error='Cancelado pelo operador.'); break
                 n=record.get('attempts',0)+1
                 record.pop('error',None)
                 record.update(status='running',attempts=n,started_at=stamp(),code=code); job.save(data)
                 start=time.monotonic()
-                result=child(job,stage,data['config']['stage_timeout_seconds'],n)
+                try:
+                    result=child(job,stage,data['config']['stage_timeout_seconds'],n)
+                except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+                    result={'status':'failed','error':f'Falha ao supervisionar a etapa: {exc}'}
                 record.update(result,elapsed=round(time.monotonic()-start,3),finished_at=stamp())
                 if result['status']=='done':
                     artifacts=stage_outputs(stage,job,data)
@@ -718,7 +791,19 @@ def run(job,dry_run=False,resume=False):
                         record.pop('error',None)
                 record.setdefault('history',[]).append({k:record[k] for k in ('attempts','status','elapsed','started_at','finished_at','error') if k in record})
                 job.save(data)
-                if record['status']!='retryable_error' or stage=='publish' or turn==attempts-1:
+                if record['status'] in ('done','canceled'):
+                    break
+                action=None
+                if not diagnosed:
+                    action=recover_stage(job,stage,data,record)
+                    diagnosed=True
+                if job.cancel.exists():
+                    record.update(status='canceled',error='Cancelado pelo operador.'); job.save(data); break
+                if action=='extra_preview':
+                    record['extra_preview']=True
+                    job.save(data)
+                retry=record['status']=='retryable_error' and stage!='publish' and turn+1<attempts
+                if action=='operator' or not (action in ('retry','extra_preview') or retry):
                     break
                 time.sleep(2**turn)
             if record['status']!='done':

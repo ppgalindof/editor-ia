@@ -234,13 +234,43 @@ class PipelineTests(unittest.TestCase):
             executed.append(stage)
             if blocked and stage=='review': return {'status':'blocked','error':'human review'}
             return {'status':'done'}
-        with patch('pipeline.child',side_effect=child),patch('pipeline.stage_outputs',return_value={'asset':'hash'}),patch('pipeline.output_files',return_value=[Path('asset')]):
+        with patch('pipeline.child',side_effect=child),patch('pipeline.stage_outputs',return_value={'asset':'hash'}), \
+             patch('pipeline.output_files',return_value=[Path('asset')]), \
+             patch('recovery.diagnose',return_value={'action':'operator','diagnosis':'Aguardando avaliação humana.'}):
             self.assertEqual(run(job)['status'],'blocked')
             blocked=False; executed.clear()
             self.assertEqual(run(job,resume=True)['status'],'ready_local')
             self.assertEqual(executed,['review','publish'])
         self.assertFalse(job.read()['publish'])
         self.assertEqual(run(job,dry_run=True)['dry_run'],True)
+
+    def test_codex_recovery_can_apply_one_more_preview_and_keeps_publication_gated(self):
+        from resolve_native import COMPOSITION_REVISION
+
+        enqueue(self.root,'job','Job',from_id='old',publish=True)
+        job=Job(self.root,'job')
+        review=job.phase(f'timeline-review-{COMPOSITION_REVISION}-02')
+        review.mkdir()
+        save_json(review/'timeline_review.json',{'decision':'adjust'})
+
+        def child(current,stage,timeout,attempt):
+            if stage=='render' and attempt==1:
+                return {'status':'blocked','error':'A prévia requer intervenção: corrigir contraste.'}
+            if stage=='render':
+                self.assertTrue(current.read()['stages']['render']['extra_preview'])
+            if stage=='publish':
+                return {'status':'blocked','error':'Upload anterior sem ID confirmado.'}
+            return {'status':'done'}
+
+        with patch('pipeline.child',side_effect=child),patch('pipeline.stage_outputs',return_value={'asset':'hash'}), \
+             patch('pipeline.output_files',return_value=[Path('asset')]),patch('pipeline.time.sleep'), \
+             patch('recovery.diagnose',side_effect=[{'action':'extra_preview','diagnosis':'Corrigir a prévia.'},
+                                                    {'action':'operator','diagnosis':'Conferir o Studio.'}]) as diagnose:
+            outcome=run(job)
+        self.assertEqual(outcome['next'],'publish')
+        self.assertEqual(outcome['stages']['render']['attempts'],2)
+        self.assertEqual(outcome['stages']['publish']['attempts'],1)
+        self.assertEqual([call.args[-1] for call in diagnose.call_args_list],[['operator','extra_preview'],['operator']])
 
     def test_publish_gate_and_cancellation(self):
         enqueue(self.root,'job','Job',from_id='old',publish=True)

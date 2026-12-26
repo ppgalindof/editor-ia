@@ -11,6 +11,7 @@
   "whisper_model": "base",
   "whisper_cpu": false,
   "stage_timeout_seconds": 3600,
+  "render_stall_seconds": 300,
   "editorial_timeout_seconds": 900,
   "resolve_startup_timeout_seconds": 300,
   "max_attempts": 2,

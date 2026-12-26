@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "action": {"type": "string", "enum": ["retry", "extra_preview", "operator"]},
+    "diagnosis": {"type": "string"}
+  },
+  "required": ["action", "diagnosis"]
+}
