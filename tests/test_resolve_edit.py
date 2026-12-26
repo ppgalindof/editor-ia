@@ -8,7 +8,7 @@ from unittest.mock import call, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scr'))
 from fonte import save_json
 from pipeline import Job, config
-from resolve_edit import apply_plan, dispatch_checked, editorial_render, select_frames, prepare_score
+from resolve_edit import apply_plan, dispatch_checked, editorial_render, plan_checkpoint, select_frames, prepare_score
 from etapa_ia import Pending, read_json
 
 
@@ -26,6 +26,42 @@ def example(root):
 
 
 class EditorialTimelineTests(unittest.TestCase):
+    def test_direct_render_uses_one_plan_at_delivery_resolution_and_resumes(self):
+        for vertical in (False,True):
+            with self.subTest(vertical=vertical),TemporaryDirectory() as temp:
+                root=Path(temp); job=Job(root,'job'); directory=job.phase('shorts' if vertical else 'resolve')
+                directory.mkdir(parents=True)
+                layout,plan=example(directory)
+                if vertical: layout.update(vertical=True,width=1080,height=1920)
+                prefix='short-01-' if vertical else ''
+                data={'config':config()}
+                manifests=[]
+
+                def plan_once(job,data,phase,plan_dir,context,images):
+                    self.assertEqual(phase,'timeline')
+                    save_json(plan_dir/'timeline.json',plan)
+                    return plan
+
+                def render(job,data,directory,path,action):
+                    self.assertEqual(action,'render_direct')
+                    manifest=read_json(path)
+                    manifests.append(manifest)
+                    state=Path(manifest['assembly_state'])
+                    save_json(state,{'edited':[0]})
+                    return {}
+
+                with patch('resolve_edit.plan_evidence',return_value=({},[])) as evidence, \
+                     patch('resolve_edit.ask',side_effect=plan_once) as ask,patch('resolve_edit.dispatch_checked',side_effect=render):
+                    editorial_render(job,data,layout,directory,prefix)
+                    editorial_render(job,data,dict(layout,project='different generated name'),directory,prefix)
+                ask.assert_called_once()
+                evidence.assert_called_once()
+                self.assertEqual(manifests[0],manifests[1])
+                self.assertEqual((manifests[0]['width'],manifests[0]['height']),(layout['width'],layout['height']))
+                self.assertEqual(manifests[0]['output'],layout['output'])
+                self.assertFalse(list(directory.glob('*preview*.manifest.json')))
+                self.assertEqual(read_json(plan_checkpoint(directory,data['config'],prefix))['plan'],plan)
+
     def test_recovery_preview_resumes_native_work_without_dispatching_to_codex(self):
         with TemporaryDirectory() as temp:
             root=Path(temp); job=Job(root,'job'); request=root/'recovery.json'
@@ -91,7 +127,7 @@ class EditorialTimelineTests(unittest.TestCase):
             root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True)
             old_preview=directory/'preview-01.mp4'; old_preview.write_bytes(b'preserved older composition')
             layout,plan=example(directory); corrected=deepcopy(plan); corrected['cuts'][0]['camera_zoom']=1.08
-            settings={'config':dict(config(),max_auto_revisions=1),'stages':{'render':{'extra_preview':1}}}
+            settings={'config':dict(config(),max_auto_revisions=1,resolve_preflight=True),'stages':{'render':{'extra_preview':1}}}
             actions=[]
             def mcp(job,data,directory,path,action):
                 request=read_json(path); actions.append((action,request))
@@ -123,7 +159,7 @@ class EditorialTimelineTests(unittest.TestCase):
             with patch('resolve_edit.plan_evidence',return_value=({},[])),patch('resolve_edit.ask',side_effect=decisions), \
                  patch('resolve_edit.dispatch_checked',side_effect=draft) as mcp,patch('resolve_worker.wait_render'), \
                  patch('resolve_edit.mosaics',return_value=([],[])),patch('resolve_edit.validate',return_value={}):
-                with self.assertRaises(Pending): editorial_render(job,{'config':config()},layout,directory)
+                with self.assertRaises(Pending): editorial_render(job,{'config':dict(config(),resolve_preflight=True)},layout,directory)
             mcp.assert_called_once()
             self.assertFalse(Path(layout['receipt']).exists())
 
@@ -132,7 +168,7 @@ class EditorialTimelineTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root=Path(temp); job=Job(root,'job'); directory=job.phase('resolve'); directory.mkdir(parents=True); job.folder.mkdir(parents=True)
             layout,plan=example(directory)
-            data={'config':dict(config(),editorial_mode='codex',max_auto_revisions=1),'status':'blocked','stages':{'render':{'status':'blocked'}}}
+            data={'config':dict(config(),editorial_mode='codex',max_auto_revisions=1,resolve_preflight=True),'status':'blocked','stages':{'render':{'status':'blocked'}}}
             decisions=[plan,{'decision':'targeted_revision','issues':['Trim dangling word'],'limitations':[],'plan':plan}]
             def draft(job,data,directory,path,action):
                 self.assertEqual(action,'preview'); request=read_json(path)

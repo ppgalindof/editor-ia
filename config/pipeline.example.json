@@ -7,6 +7,7 @@
   "combine_direction_metadata": true,
   "render_backend": "resolve_mcp",
   "resolve_editorial": true,
+  "resolve_preflight": false,
   "max_auto_revisions": 1,
   "whisper_model": "base",
   "whisper_cpu": false,

@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Render direto e revisão da entrega
+
+- Em novos jobs, o Python monta e exporta o plano do Codex pela API local do Resolve. O vídeo principal e o Short passam por uma revisão editorial conjunta dos arquivos finais antes do agendamento. As prévias intermediárias ficam disponíveis por configuração.
+- A validação técnica pode ser reutilizada enquanto o arquivo exportado e os dados da timeline mantiverem a mesma impressão digital.
+
 ## Diagnóstico de interrupções do pipeline — 2026-12-25
 
 - O worker chama o Codex para diagnosticar falhas e renderizações sem avanço. Um ajuste visual já proposto pela revisão pode receber uma prévia extra. Falhas de envio ficam pendentes para conferência no YouTube Studio.

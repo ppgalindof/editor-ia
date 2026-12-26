@@ -368,7 +368,12 @@ def short_package(folder, name, long_body):
     movie = ROOT / "shorts" / f"{name}-Short-01.mp4"
     if len(items) != 1 or items[0].get("path") != movie.relative_to(ROOT).as_posix():
         raise ValueError("Confira o Short final associado à produção.")
-    validate_short(movie)
+    fingerprint=items[0].get('artifact_sha256')
+    if fingerprint:
+        if digest(movie)!=fingerprint:
+            raise ValueError('O arquivo do Short mudou depois da validação. Faça nova revisão antes de enviar.')
+    else:
+        validate_short(movie)
     title = field(items[0], "title")[:92].rstrip()
     description = long_body["snippet"]["description"] + " #Shorts"
     if len(description.encode()) > 5000:
@@ -407,9 +412,18 @@ def main():
             return
         publication_approval(folder)
         from editor import validate
-        validate(movie)
         if args.action == "agendar-producao":
+            qa_path=folder/"validacao.local.json"
+            qa=read(qa_path) if qa_path.is_file() else {}
+            fingerprint=qa.get("video",{}).get("artifact_sha256") if qa.get("status")=="passed" else None
+            if fingerprint:
+                if digest(movie)!=fingerprint:
+                    raise ValueError('O vídeo principal mudou depois da validação. Faça nova revisão antes de enviar.')
+            else:
+                validate(movie)
             short_movie, short_body = short_package(folder, args.nome, body)
+        else:
+            validate(movie)
     with exclusive():
         api, channel, playlist = connect(getattr(args, "client", None))
         if args.action == "agenda":

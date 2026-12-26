@@ -25,6 +25,25 @@ class PipelineTests(unittest.TestCase):
     def setUp(self):
         tmp=TemporaryDirectory(); self.addCleanup(tmp.cleanup); self.root=Path(tmp.name)
 
+    def test_export_validation_survives_rename_and_checks_for_changes(self):
+        from validacao import validated_export
+
+        staging=self.root/'test.working.mp4'
+        exported=self.root/'test.mp4'
+        timeline=self.root/'timeline.json'
+        checkpoint=self.root/'render-validation.local.json'
+        staging.write_bytes(b'original')
+        save_json(timeline,{'cuts':[{'frames':10}]})
+        with patch('validacao.validate',return_value={'duration_seconds':1}) as validate:
+            original=validated_export(staging,timeline,checkpoint)
+            staging.replace(exported)
+            self.assertEqual(validated_export(exported,timeline,checkpoint),original)
+            validate.assert_called_once()
+            exported.write_bytes(b'changed')
+            updated=validated_export(exported,timeline,checkpoint)
+            self.assertNotEqual(updated['artifact_sha256'],original['artifact_sha256'])
+            self.assertEqual(validate.call_count,2)
+
     def test_automatic_revision_has_a_separate_budget_shared_with_its_new_version(self):
         from etapa_ia import Pending
         from pipeline import editorial, editorial_budget, revision_preparation_tokens

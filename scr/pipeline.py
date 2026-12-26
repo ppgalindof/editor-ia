@@ -54,7 +54,7 @@ def config(overrides=None):
             ('stage_timeout_seconds','render_stall_seconds','editorial_timeout_seconds','resolve_startup_timeout_seconds','max_attempts','max_prompt_chars',
              'max_auxiliary_tokens','max_revision_auxiliary_tokens')):
         raise ValueError('Configuração de pipeline inválida.')
-    if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial')):
+    if any(type(result[key]) is not bool for key in ('publish','whisper_cpu','resolve_editorial','resolve_preflight')):
         raise ValueError('Configuração booleana inválida.')
     if result['render_backend'] not in ('resolve_mcp','ffmpeg') or type(result['max_auto_revisions']) is not int or not 0<=result['max_auto_revisions']<=2:
         raise ValueError('Configuração de render ou de revisões inválida.')
@@ -304,13 +304,18 @@ def output_files(stage,job,data):
         return [f/'source.mp4']
     if stage=='render' and data['config'].get('render_backend')=='resolve_mcp':
         result=[job.movie(data),f/'render'/f'{data["name"]}.drt',f/'render'/f'{data["name"]}.drp',f/'render'/f'{data["name"]}.json']
-        if data['config'].get('resolve_editorial'): result.append(job.phase('resolve')/'timeline-approved.local.json')
+        if data['config'].get('resolve_editorial'):
+            from resolve_edit import plan_checkpoint
+            result.append(plan_checkpoint(job.phase('resolve'),data['config']))
         return result
     return paths[stage]
 
 
 def stage_outputs(stage,job,data):
     paths=output_files(stage,job,data)
+    if stage=='qa' and (job.folder/'validacao.local.json').exists():
+        samples=read_json(job.folder/'validacao.local.json').get('review_samples',[])
+        paths.extend(job.folder/sample['image'] for sample in samples[1:])
     if stage=='shorts' and (job.folder/'shorts-result.local.json').exists():
         for item in read_json(job.folder/'shorts-result.local.json'):
             paths.append(job.root/item['path'])
@@ -319,7 +324,8 @@ def stage_outputs(stage,job,data):
                 stem=Path(item['path']).stem
                 paths.extend(job.folder/'render'/f'{stem}.{ext}' for ext in ('drp','drt'))
                 if data['config'].get('resolve_editorial'):
-                    paths.append(job.phase('shorts')/f'short-{stem.rsplit("-",1)[-1]}-timeline-approved.local.json')
+                    from resolve_edit import plan_checkpoint
+                    paths.append(plan_checkpoint(job.phase('shorts'),data['config'],f'short-{stem.rsplit("-",1)[-1]}-'))
     if stage=='plan' and (job.folder/'plano.txt').exists():
         for line in (job.folder/'plano.txt').read_text(encoding='utf-8-sig').splitlines():
             if line.startswith('@ '):
@@ -347,11 +353,13 @@ def finalize_resolve_short(job,data,name,segment,phrase,output):
                 archived_raw.replace(legacy_raw)
             build_short(job,data,name,segment,phrase,output)
         else:
-            if not staged.is_file():
+            if staged.is_file():
+                validate_short(staged)
+            else:
                 build_short(job,data,name,segment,phrase,staged)
-            validate_short(staged)
             staged.replace(output)
-    validate_short(output)
+    else:
+        validate_short(output)
     if legacy_raw.is_file() and not archived_raw.exists():
         legacy_raw.replace(archived_raw)
 
@@ -565,14 +573,19 @@ def run_stage(job,stage,data):
                              'description':description,
                              'cover':thumbnail.relative_to(job.root).as_posix(),
                              'reframe':'central; revisão visual obrigatória','preview':str(mosaic)})
+                if cfg.get('resolve_preflight') is False:
+                    made[-1]['artifact_sha256']=digest(output)
         save_json(f/data.get('shorts_result_name','shorts-result.local.json'),made)
     elif stage=='qa':
         from validacao import audit
-        audit(f,job.movie(data),job.cover(data),data['name'])
+        direct=job.phase('resolve')/'direct.manifest.json'
+        audit(f,job.movie(data),job.cover(data),data['name'],direct if direct.is_file() else None)
     elif stage=='review':
         qa=read_json(f/'validacao.local.json')
         short_results=read_json(f/'shorts-result.local.json')
-        images=[f/'qa-mosaic.working.jpg',job.cover(data)]+[Path(s['preview']) for s in short_results]+[job.root/s['cover'] for s in short_results if s.get('cover')]
+        mosaics=[f/sample['image'] for sample in qa.get('review_samples',[])] or [f/'qa-mosaic.working.jpg']
+        images=[*mosaics,job.cover(data),*[Path(s['preview']) for s in short_results],
+                *[job.root/s['cover'] for s in short_results if s.get('cover')]]
         result=editorial(job,'review',{'qa':qa,'segments':read_json(f/'resolved.local.json'),'shorts':short_results},cfg,images)
         save_json(f/'review.local.json',result)
         if result['decision']!='approved':
@@ -762,7 +775,8 @@ def run(job,dry_run=False,resume=False):
         for stage in STAGES:
             record=data['stages'].setdefault(stage,{})
             code=stage_version(stage,data)
-            legacy_rendered='resolve_editorial' not in data['config'] and data['stages'].get('render',{}).get('status')=='done'
+            legacy_rendered=(stage=='render' and 'resolve_preflight' not in data['config']
+                             and record.get('status')=='done')
             if record.get('status')=='done' and not previous_changed and (record.get('code')==code or legacy_rendered) and record.get('artifacts')==stage_outputs(stage,job,data):
                 continue
             if stage=='render' and record.get('status')=='done' and job.movie(data).exists():

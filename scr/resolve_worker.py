@@ -293,7 +293,12 @@ def build(job,data):
     if Path(record['output']).resolve()!=temporary.resolve(): raise Pending('Destino de render Resolve divergente.')
     wait_render(job,record)
     if not temporary.is_file(): raise Pending('Resolve informou conclusão, mas o MP4 não foi encontrado.')
-    validate(temporary,read_json(media/f'{name}.json'))
+    timeline=media/f'{name}.json'
+    if data['config'].get('resolve_editorial') and data['config'].get('resolve_preflight') is False:
+        from validacao import validated_export
+        validated_export(temporary,timeline,folder/'render-validation.local.json')
+    else:
+        validate(temporary,read_json(timeline))
     temporary.replace(target)
     save_json(folder/'progresso.local.json',{'name':name,'status':'validado','mode':'resolve_mcp','project':record['project'],
                                            'size':target.stat().st_size,'mtime':target.stat().st_mtime_ns})
@@ -308,8 +313,6 @@ def build_short(job,data,name,segment,phrase,output):
     directory=job.phase('shorts'); directory.mkdir(exist_ok=True)
     receipt=directory/f'{name}.receipt.json'; temporary=output.with_name(output.stem+'.working.mp4')
     if not receipt.exists():
-        from pipeline import editorial_budget
-        editorial_budget(job,data['config'])
         # Render the opening card and portrait crop in Fusion, from the same source.
         rows=[{'frame':0,'text':line} for line in resolve_opening_lines(phrase)]
         card={'start':0,'end':min(count,round(3*fps)),'label':'','rows':rows,'size':52,'style':'destaque'}
@@ -324,6 +327,8 @@ def build_short(job,data,name,segment,phrase,output):
             from resolve_edit import editorial_render
             editorial_render(job,data,layout,directory,prefix=f'short-{name.rsplit("-",1)[-1]}-')
         else:
+            from pipeline import editorial_budget
+            editorial_budget(job,data['config'])
             manifest_path=directory/f'{name}.manifest.json'; save_json(manifest_path,layout); dispatch(directory,manifest_path,data['config'])
         if not receipt.exists(): raise Pending('O MCP não confirmou o início do render do Short.')
     record=read_json(receipt)
@@ -332,7 +337,8 @@ def build_short(job,data,name,segment,phrase,output):
     output_audio=output.with_suffix('.audio.working.mp4')
     voice=-16
     if data['config'].get('resolve_editorial'):
-        approved=directory/f'short-{name.rsplit("-",1)[-1]}-timeline-approved.local.json'
-        voice=read_json(approved)['plan']['voice_lufs']
+        from resolve_edit import plan_checkpoint
+        checkpoint=plan_checkpoint(directory,data['config'],f'short-{name.rsplit("-",1)[-1]}-')
+        voice=read_json(checkpoint)['plan']['voice_lufs']
     normalize_short_audio(temporary,output_audio,voice)
     validate_short(output_audio); output_audio.replace(output)

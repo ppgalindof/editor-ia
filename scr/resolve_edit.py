@@ -58,7 +58,7 @@ def prepare_score(path,target_lufs):
     return target
 
 
-def select_frames(layout,source=False):
+def select_frames(layout,source=False,include_source_cards=False):
     rate=Fraction(30) if layout['rate']=='30' else Fraction(30000,1001)
     frames=set()
     for cut in layout['cuts']:
@@ -68,7 +68,8 @@ def select_frames(layout,source=False):
         if not source:
             for plate in cut['plates']:
                 frames.add(origin+(plate['start']+plate['end'])//2)
-            cards=[*cut['cards'],*(c for plate in cut['plates'] for c in plate['cards'])]
+        if not source or include_source_cards:
+            cards=cut['cards'] if source else [*cut['cards'],*(c for plate in cut['plates'] for c in plate['cards'])]
             for card in cards:
                 last=max((row['frame'] for row in card['rows']),default=card['start'])
                 frames.add(origin+min(length-1,max(card['start'],(last+card['end'])//2)))
@@ -91,8 +92,9 @@ def mosaics(movie,times,directory,label):
     return paths,samples
 
 
-def plan_evidence(layout,directory):
-    paths,samples=mosaics(layout['source'],select_frames(layout,source=True),directory,'source')
+def plan_evidence(layout,directory,include_source_cards=False):
+    times=select_frames(layout,source=True,include_source_cards=include_source_cards)
+    paths,samples=mosaics(layout['source'],times,directory,'source')
     artwork=list(dict.fromkeys(plate['path'] for cut in layout['cuts'] for plate in cut['plates']))
     art_samples=[]
     for index in range(0,len(artwork),8):
@@ -132,17 +134,17 @@ def dispatch_checked(job,data,directory,manifest_path,action):
     from resolve_worker import connect, dispatch, ensure_ready
     record=read_json(manifest_path); receipt=Path(record['receipt'])
     if not receipt.exists():
-        if action in ('render_approved','preview_recovery'):
+        if action in ('render_approved','preview_recovery','render_direct'):
             ensure_ready(directory,data['config'])
             resolve=connect()
-            if action=='preview_recovery':
+            if action!='render_approved':
                 from resolve_native import prepare, edit_cut, render_preview
                 progress=prepare(resolve,manifest_path)
                 for index in range(len(record['cuts'])):
-                    if job.cancel.exists(): raise Pending('Prévia de recuperação cancelada pelo operador.')
+                    if job.cancel.exists(): raise Pending('Montagem no Resolve cancelada pelo operador.')
                     if index not in progress['edited']:
                         edit_cut(resolve,manifest_path,index)
-                if job.cancel.exists(): raise Pending('Prévia de recuperação cancelada pelo operador.')
+                if job.cancel.exists(): raise Pending('Render no Resolve cancelado pelo operador.')
                 render_preview(resolve,manifest_path)
             else:
                 from resolve_native import render_approved
@@ -157,6 +159,36 @@ def dispatch_checked(job,data,directory,manifest_path,action):
     return result
 
 
+def plan_checkpoint(directory,config,prefix=''):
+    suffix='timeline-approved' if config.get('resolve_preflight',True) else 'timeline-render-plan'
+    return directory/f'{prefix}{suffix}.local.json'
+
+
+def render_from_plan(job,data,layout,directory,prefix,plan):
+    final=apply_plan(layout,plan)
+    path=directory/f'{prefix}direct.manifest.json'
+    assembly=directory/f'{prefix}direct.assembly.json'
+    final['assembly_state']=str(assembly.resolve())
+    if final.get('score'):
+        final['score']=str(prepare_score(final['score'],plan['music_lufs']).resolve())
+        final['score_normalized']=True
+    receipt=Path(final['receipt'])
+    if path.is_file():
+        saved=read_json(path)
+        if dict(final,project=saved['project'])!=saved:
+            raise Pending('O plano do render direto mudou desde o início da montagem.')
+        if assembly.exists() or receipt.exists():
+            final=saved
+    elif Path(final['output']).exists() or assembly.exists():
+        raise Pending('Render direto encontrado sem seu manifesto; confira o job antes de retomar.')
+    if not assembly.exists() and not receipt.exists():
+        if Path(final['output']).exists():
+            raise Pending('Render direto encontrado sem recibo; confira o job antes de retomar.')
+        save_json(path,final)
+    save_json(plan_checkpoint(directory,data['config'],prefix),{'project':final['project'],'plan':plan,'manifest':path.name})
+    dispatch_checked(job,data,directory,path,'render_direct')
+
+
 def editorial_render(job,data,layout,directory,prefix=''):
     """Codex chooses a complete look, inspects rendered drafts, then approves delivery."""
     from resolve_worker import wait_render
@@ -166,8 +198,21 @@ def editorial_render(job,data,layout,directory,prefix=''):
     if stamp.exists() and read_json(stamp)['fingerprint']!=fingerprint:
         raise Pending('A entrada da timeline editorial mudou; use um novo job para revisar o plano.')
     save_json(stamp,{'fingerprint':fingerprint})
-    context,images=plan_evidence(layout,plan_dir)
-    plan=ask(job,data,'timeline',plan_dir,context,images)
+    direct=not data['config'].get('resolve_preflight',True)
+    result=plan_dir/'timeline.json'
+    if direct and result.is_file():
+        plan=read_json(result)
+    else:
+        context,images=plan_evidence(layout,plan_dir,include_source_cards=direct)
+        if direct:
+            context['requirements']={'render':'This plan will be applied directly at delivery resolution.',
+                                     'text':'Inspect source text under each graphics cue. Keep references legible and avoid competing with embedded captions by choosing position and sufficient shading.'}
+            if data.get('revision_feedback'):
+                context['previous_review_issues']=data['revision_feedback']
+        plan=ask(job,data,'timeline',plan_dir,context,images)
+    if direct:
+        render_from_plan(job,data,layout,directory,prefix,plan)
+        return
     max_revisions=data['config'].get('max_auto_revisions',1)
     stage='shorts' if layout.get('vertical') else 'render'
     recovery_previews=int(data.get('stages',{}).get(stage,{}).get('extra_preview',0))

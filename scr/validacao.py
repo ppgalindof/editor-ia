@@ -1,5 +1,6 @@
 """Deterministic QA report and a compact review mosaic."""
 from pathlib import Path
+import hashlib
 import json
 
 from editor import command, preview, validate, probe
@@ -8,19 +9,50 @@ from montagem_canal import parse
 from fonte import save_json
 
 
-def audit(folder, movie, cover, name):
+def validated_export(movie,timeline_path,checkpoint):
+    with movie.open('rb') as stream:
+        fingerprint=hashlib.file_digest(stream,'sha256').hexdigest()
+    timeline=timeline_path.read_bytes()
+    key={'artifact_sha256':fingerprint,'timeline_sha256':hashlib.sha256(timeline).hexdigest()}
+    if checkpoint.is_file():
+        previous=json.loads(checkpoint.read_text(encoding='utf8'))
+        if all(previous.get(name)==value for name,value in key.items()):
+            return previous
+    result=dict(validate(movie,json.loads(timeline)),**key)
+    save_json(checkpoint,result)
+    return result
+
+
+def audit(folder, movie, cover, name, direct_manifest=None):
     folder=Path(folder)
     report=folder/'validacao.local.json'
     result={'status':'failed','checks':{},'audio_listening':'not performed by technical QA'}
     try:
-        timeline=json.loads((folder/'render'/f'{name}.json').read_text(encoding='utf8'))
-        result['video']=validate(movie,timeline)
+        timeline_path=folder/'render'/f'{name}.json'
+        timeline=json.loads(timeline_path.read_text(encoding='utf8'))
+        if direct_manifest is None:
+            result['video']=validate(movie,timeline)
+        else:
+            result['video']=validated_export(movie,timeline_path,folder/'render-validation.local.json')
         pixels=json.loads(command('ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height,codec_name','-of','json',cover))['streams'][0]
         result['thumbnail']={'width':pixels['width'],'height':pixels['height'],'bytes':cover.stat().st_size,'codec':pixels['codec_name']}
         result['checks']['thumbnail']=pixels['codec_name']=='mjpeg' and (pixels['width'],pixels['height'])==(1920,1080) and cover.stat().st_size<=2*1024*1024
         if not result['checks']['thumbnail']:
             raise ValueError('Thumbnail fora do perfil esperado.')
         duration=result['video']['duration_seconds']
+        if direct_manifest is not None:
+            from resolve_edit import select_frames
+            layout=json.loads(direct_manifest.read_text(encoding='utf8'))
+            times=[at for at in select_frames(layout) if 0<=at<duration]
+            samples=[]
+            for start in range(0,len(times),8):
+                filename='qa-mosaic.working.jpg' if start==0 else f'qa-mosaic-{start//8+1:02d}.working.jpg'
+                batch=times[start:start+8]
+                preview(movie,batch,folder/filename)
+                samples.append({'image':filename,'times_seconds':batch})
+            result.update(status='passed',sample_times=times,mosaic=samples[0]['image'],review_samples=samples)
+            save_json(report,result)
+            return result
         candidates=[0.1,max(0,duration-.25)]
         def evenly(items,count):
             if len(items)<=count: return items
