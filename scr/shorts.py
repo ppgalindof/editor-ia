@@ -61,14 +61,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 ''' + dialogue+'\n',encoding='utf8')
 
 
-def short_cover(source,output,length,title,ass):
+def short_cover(source,output,length,title,ass,frame_at=None):
     """Use a clean frame after the opening card and a short, separate headline."""
+    if frame_at is None:
+        frame_at=min(3.8,length/2)
+    elif type(frame_at) not in (int,float) or not 0<=frame_at<length:
+        raise ValueError('O tempo da capa do Short deve estar dentro do vídeo.')
     filters=['eq=brightness=0.035']
     if 2<=len(title.split())<=5:
         opening_card(ass,title,still=True)
         filters.append(f'ass={ass.as_posix()}')
     draft=output.with_suffix('.working.jpg')
-    command('ffmpeg','-nostdin','-v','error','-y','-ss',min(3.8,length/2),'-i',source,
+    command('ffmpeg','-nostdin','-v','error','-y','-ss',frame_at,'-i',source,
             '-vf',','.join(filters),'-frames:v','1','-q:v','2',draft)
     draft.replace(output)
 

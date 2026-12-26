@@ -549,6 +549,8 @@ def run_stage(job,stage,data):
             if not candidates:
                 raise Pending('Nenhum candidato de até 60 segundos dentro da edição principal. Use a skill shorts para definir outro trecho.')
             anchors={item['id']:item['start_anchor'] for item in selection['short_candidates']}
+            cover_selection=f/'short-cover-times.local.json'
+            cover_times=read_json(cover_selection) if cover_selection.is_file() else {}
             for i,segment in enumerate(candidates[:data.get('short_limit',1)],1):
                 name=f'{data["name"]}-Short-{i:02d}'
                 output=job.root/'shorts'/f'{name}.mp4'
@@ -569,7 +571,8 @@ def run_stage(job,stage,data):
                 thumbnail=job.root/'thumbnails'/f'{output.stem}-thumbnail.jpg'
                 thumbnail.parent.mkdir(exist_ok=True)
                 if not thumbnail.exists():
-                    short_cover(output,thumbnail,length,title,(f/f'short-{i:02d}-cover.working.ass').relative_to(job.root))
+                    short_cover(output,thumbnail,length,title,(f/f'short-{i:02d}-cover.working.ass').relative_to(job.root),
+                                frame_at=cover_times.get(str(i)))
                 credits=read_json(f/'creditos.json')
                 description='Sermon excerpt.'
                 if credits.get('title'): description=f'Excerpt from {credits["title"]}.'

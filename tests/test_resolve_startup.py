@@ -14,6 +14,19 @@ from shorts import resolve_opening_lines, short_title
 
 
 class ResolveStartupTests(unittest.TestCase):
+    def test_short_cover_can_use_a_reviewed_frame(self):
+        from shorts import short_cover
+
+        with TemporaryDirectory() as temp:
+            root=Path(temp); output=root/'cover.jpg'
+            with patch('shorts.command',side_effect=lambda *args: args[-1].touch()) as command:
+                short_cover(root/'source.mp4',output,30,'Worship',root/'cover.ass',frame_at=15)
+                self.assertEqual(command.call_args.args[command.call_args.args.index('-ss')+1],15)
+                self.assertTrue(output.is_file())
+                with self.assertRaisesRegex(ValueError,'dentro do vídeo'):
+                    short_cover(root/'source.mp4',output,30,'Worship',root/'cover.ass',frame_at=30)
+            command.assert_called_once()
+
     @unittest.skipUnless(os.name=='nt','Caminhos estendidos do Windows')
     def test_short_ffmpeg_and_validation_use_extended_paths(self):
         from shorts import normalize_short_audio, validate_short

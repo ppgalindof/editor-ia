@@ -104,4 +104,6 @@ O relatório `midia/<id>/validacao.local.json` registra decodificação integral
 
 O comando `./scr/pipeline.ps1 derive-short --job <id>` usa o primeiro candidato válido de até 60 segundos dentro do vídeo principal e prepara MP4, capa, descrição e prévia locais. A edição principal e sua programação permanecem preservadas. Para cenas que exigem reenquadramento ou ilustrações verticais elaboradas, use os recursos da skill `shorts` e confirme a revisão antes de publicar.
 
+Antes de gerar a capa de um Short, indique um quadro específico em `midia/<id>/short-cover-times.local.json`, se necessário. Use o número do Short como chave e o tempo em segundos dentro do MP4 como valor, por exemplo `{"1": 15.0}`.
+
 Consulte [benchmark e lacunas](benchmark-v0.5.0.md) para os resultados medidos e os itens ainda pendentes.
