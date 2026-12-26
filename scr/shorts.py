@@ -1,11 +1,24 @@
 """Recorte vertical local de um vídeo Tomoteros."""
 from fractions import Fraction
 import math
+import os
 from pathlib import Path
 import re
 from textwrap import wrap
 
 from editor import command, probe, validate
+
+
+def video_path(path):
+    """Pass long Windows filenames to FFmpeg and FFprobe in extended form."""
+    if os.name!='nt':
+        return path
+    absolute=str(Path(path).absolute())
+    if len(absolute)<260 or absolute.startswith('\\\\?\\'):
+        return path
+    if absolute.startswith('\\\\'):
+        return Path('\\\\?\\UNC\\'+absolute[2:])
+    return Path('\\\\?\\'+absolute)
 
 
 def resolve_opening_lines(phrase):
@@ -16,9 +29,9 @@ def resolve_opening_lines(phrase):
 
 def normalize_short_audio(source,output,lufs):
     """Bring the voice to the editorial target without re-encoding the picture."""
-    command('ffmpeg','-nostdin','-v','error','-y','-i',source,'-map','0:v:0','-map','0:a:0',
+    command('ffmpeg','-nostdin','-v','error','-y','-i',video_path(source),'-map','0:v:0','-map','0:a:0',
             '-c:v','copy','-af',f'loudnorm=I={lufs:g}:TP=-2:LRA=9','-c:a','aac',
-            '-b:a','192k','-ar','48000','-ac','2','-movflags','+faststart',output)
+            '-b:a','192k','-ar','48000','-ac','2','-movflags','+faststart',video_path(output))
 
 
 def short_title(anchor, fallback):
@@ -69,6 +82,7 @@ def crop_size(width, height):
 
 
 def validate_short(file):
+    file=video_path(file)
     _, _, duration = probe(file)
     if not 0 < duration <= 60:
         raise ValueError(f'O Short deve ter até 60 segundos ({duration:.3f}s).')

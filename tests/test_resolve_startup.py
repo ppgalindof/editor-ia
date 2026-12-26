@@ -1,5 +1,6 @@
 from pathlib import Path
 import hashlib
+import os
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -13,6 +14,24 @@ from shorts import resolve_opening_lines, short_title
 
 
 class ResolveStartupTests(unittest.TestCase):
+    @unittest.skipUnless(os.name=='nt','Caminhos estendidos do Windows')
+    def test_short_ffmpeg_and_validation_use_extended_paths(self):
+        from shorts import normalize_short_audio, validate_short
+
+        with TemporaryDirectory() as temp:
+            directory=Path(temp)/('work-'+'x'*160)
+            raw=directory/('source-'+'x'*120+'.mp4')
+            output=raw.with_suffix('.audio.working.mp4')
+            with patch('shorts.command') as command,patch('shorts.probe',return_value=({}, {}, 30)) as probe, \
+                 patch('shorts.validate') as validate:
+                normalize_short_audio(raw,output,-16)
+                validate_short(output)
+            prefix='\\\\?\\'
+            self.assertIn(Path(prefix+str(raw)),command.call_args.args)
+            self.assertEqual(command.call_args.args[-1],Path(prefix+str(output)))
+            probe.assert_called_once_with(Path(prefix+str(output)))
+            validate.assert_called_once_with(Path(prefix+str(output)),aspect=(9,16))
+
     def test_cold_start_requests_resolve_without_the_project_manager_window(self):
         with TemporaryDirectory() as temp:
             directory=Path(temp); executable=directory/'Resolve.exe'; executable.touch()
